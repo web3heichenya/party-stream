@@ -1,0 +1,206 @@
+<script setup lang="ts">
+import { ref, watch, onMounted } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
+import { ArrowLeft, Monitor, Moon, Sun } from 'lucide-vue-next';
+import Layout from '@/components/ui/Layout.vue';
+
+const { t, locale } = useI18n();
+const router = useRouter();
+
+const themes = ['system', 'light', 'dark'] as const;
+
+// Preset bitrates
+const qualities = [
+  { value: 2_000_000, labelKey: 'low' },
+  { value: 5_000_000, labelKey: 'standard' },
+  { value: 10_000_000, labelKey: 'high' },
+  { value: 20_000_000, labelKey: 'ultra' },
+] as const;
+
+const version = browser.runtime.getManifest().version;
+
+const currentTheme = ref<string>(localStorage.getItem('theme') || 'system');
+const currentLang = ref<string>(localStorage.getItem('lang') || 'en');
+const currentQuality = ref<number>(20_000_000); // Default Ultra
+
+// Theme Logic
+function applyTheme(theme: string) {
+  const isDark =
+    theme === 'dark' ||
+    (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.classList.toggle('dark', isDark);
+}
+
+watch(currentTheme, (val) => {
+  localStorage.setItem('theme', val);
+  applyTheme(val);
+});
+
+// Language Logic
+watch(currentLang, (val) => {
+  localStorage.setItem('lang', val);
+  locale.value = val;
+});
+
+function setLang(lang: string) {
+  currentLang.value = lang;
+}
+
+function setTheme(theme: string) {
+  currentTheme.value = theme;
+}
+
+// Quality Logic (Async Storage)
+function setQuality(bitrate: number) {
+  currentQuality.value = bitrate;
+  browser.storage.local.set({ videoBitrate: bitrate }).catch((err) => {
+    console.error('Failed to save quality settings:', err);
+  });
+}
+
+onMounted(async () => {
+  // Sync state
+  if (localStorage.getItem('lang')) {
+    currentLang.value = localStorage.getItem('lang')!;
+    locale.value = currentLang.value; // Force apply
+  }
+  applyTheme(currentTheme.value);
+
+  // Load Quality
+  try {
+    const result = await browser.storage.local.get('videoBitrate');
+    if (result.videoBitrate && typeof result.videoBitrate === 'number') {
+      currentQuality.value = result.videoBitrate;
+    }
+  } catch (e) {
+    console.warn('Failed to load quality settings', e);
+  }
+});
+</script>
+
+<template>
+  <Layout class="h-full relative overflow-hidden bg-background">
+    <!-- Header -->
+    <header
+      class="absolute top-0 left-0 right-0 z-50 px-4 py-3 flex items-center justify-between border-b bg-background/80 backdrop-blur-md border-border"
+    >
+      <!-- Left: Back -->
+      <button
+        class="w-8 h-8 flex items-center justify-center rounded-full glass-panel card-shadow text-muted-foreground hover:text-primary transition-all"
+        @click="router.back()"
+      >
+        <ArrowLeft class="w-4 h-4" />
+      </button>
+
+      <!-- Center: Title -->
+      <div
+        class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-base font-bold text-foreground"
+      >
+        {{ t('settings.title') }}
+      </div>
+
+      <!-- Right Spacer to balance layout -->
+      <div class="w-8"></div>
+    </header>
+
+    <!-- Content -->
+    <div class="h-full w-full overflow-y-auto px-5 pb-5 pt-20 space-y-8">
+      <!-- Theme Settings -->
+      <section>
+        <h2 class="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-4 ml-1">
+          {{ t('settings.theme') }}
+        </h2>
+        <div class="bg-secondary/50 p-1.5 rounded-xl border border-white/5">
+          <div class="grid grid-cols-3 gap-1">
+            <button
+              v-for="theme in themes"
+              :key="theme"
+              @click="setTheme(theme)"
+              class="flex flex-col items-center justify-center py-3 px-2 rounded-lg text-xs font-medium transition-all duration-300 gap-2"
+              :class="
+                currentTheme === theme
+                  ? 'bg-background card-shadow text-primary font-bold scale-100 ring-1 ring-black/5 dark:ring-white/10'
+                  : 'text-muted-foreground hover:bg-background/50 hover:text-foreground scale-95 hover:scale-100'
+              "
+            >
+              <div
+                class="w-8 h-8 rounded-full flex items-center justify-center transition-colors"
+                :class="currentTheme === theme ? 'bg-primary/10' : 'bg-transparent'"
+              >
+                <Monitor v-if="theme === 'system'" class="w-4 h-4" />
+                <Sun v-if="theme === 'light'" class="w-4 h-4" />
+                <Moon v-if="theme === 'dark'" class="w-4 h-4" />
+              </div>
+              {{ t(`settings.themes.${theme}`) }}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Language Settings -->
+      <section>
+        <h2 class="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-4 ml-1">
+          {{ t('settings.language') }}
+        </h2>
+        <div class="bg-secondary/50 p-1.5 rounded-xl border border-white/5">
+          <div class="grid grid-cols-2 gap-1">
+            <button
+              @click="setLang('en')"
+              class="flex items-center justify-center py-4 rounded-lg text-sm font-medium transition-all duration-300"
+              :class="
+                currentLang === 'en'
+                  ? 'bg-background card-shadow text-primary font-bold ring-1 ring-black/5 dark:ring-white/10'
+                  : 'text-muted-foreground hover:bg-background/50 hover:text-foreground'
+              "
+            >
+              <span class="text-lg mr-2">🇺🇸</span> English
+            </button>
+            <button
+              @click="setLang('zh-CN')"
+              class="flex items-center justify-center py-4 rounded-lg text-sm font-medium transition-all duration-300"
+              :class="
+                currentLang === 'zh-CN'
+                  ? 'bg-background card-shadow text-primary font-bold ring-1 ring-black/5 dark:ring-white/10'
+                  : 'text-muted-foreground hover:bg-background/50 hover:text-foreground'
+              "
+            >
+              <span class="text-lg mr-2">🇨🇳</span> 中文
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Quality Settings -->
+      <section>
+        <h2 class="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-4 ml-1">
+          {{ t('settings.quality') }}
+        </h2>
+        <div class="bg-secondary/50 p-1.5 rounded-xl border border-white/5">
+          <div class="grid grid-cols-2 gap-1.5">
+            <button
+              v-for="q in qualities"
+              :key="q.value"
+              @click="setQuality(q.value)"
+              class="flex flex-col items-center justify-center py-3 px-2 rounded-lg text-xs font-medium transition-all duration-300 gap-1"
+              :class="
+                currentQuality === q.value
+                  ? 'bg-background card-shadow text-primary font-bold ring-1 ring-black/5 dark:ring-white/10'
+                  : 'text-muted-foreground hover:bg-background/50 hover:text-foreground'
+              "
+            >
+              <span class="text-xs opacity-70">{{ t(`settings.qualities.${q.labelKey}`) }}</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Version Footer -->
+      <div class="pt-4 pb-2 text-center">
+        <div class="text-[10px] theme-transition font-mono text-muted-foreground/60">
+          v{{ version }}
+        </div>
+      </div>
+    </div>
+  </Layout>
+</template>
