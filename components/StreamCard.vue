@@ -1,27 +1,11 @@
 <script setup lang="ts">
 import type { StreamerInfo } from '@/types';
-import iconBilibili from '@/assets/icons/bilibili.png';
-import iconDouyu from '@/assets/icons/douyu.png';
-import iconHuya from '@/assets/icons/huya.png';
+import { getPlatformIcon } from '@/lib/utils';
 
 const props = defineProps<{
   streamerInfo: StreamerInfo;
   variant?: 'pending' | 'deployed';
 }>();
-
-function getPlatformIcon(platform?: string): string | undefined {
-  if (!platform) return undefined;
-  switch (platform.toLowerCase()) {
-    case 'bilibili':
-      return iconBilibili;
-    case 'douyu':
-      return iconDouyu;
-    case 'huya':
-      return iconHuya;
-    default:
-      return undefined;
-  }
-}
 </script>
 
 <template>

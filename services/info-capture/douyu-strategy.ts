@@ -1,9 +1,10 @@
 import type { InfoCaptureStrategy } from './types';
 import type { StreamerInfo } from '@/types';
+import { PLATFORM_LABELS } from '@/lib/platforms';
 
 export class DouyuInfoStrategy implements InfoCaptureStrategy {
   platformId = 'douyu' as const;
-  platformLabel = '斗鱼';
+  platformLabel = PLATFORM_LABELS.douyu;
   hostPatterns = [/www\.douyu\.com/, /douyu\.com/];
 
   private roomIdExtractor(url: string): string {

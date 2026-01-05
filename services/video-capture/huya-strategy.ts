@@ -2,7 +2,7 @@ import type { VideoCaptureStrategy } from '@/types';
 import { querySelectorAllDeep } from '@/utils/dom-utils';
 
 export class HuyaStrategy implements VideoCaptureStrategy {
-  platformId = 'huya';
+  platformId = 'huya' as const;
 
   findVideoElement(): HTMLVideoElement | HTMLCanvasElement | null {
     console.log('[HuyaStrategy] Starting to search for video source...');

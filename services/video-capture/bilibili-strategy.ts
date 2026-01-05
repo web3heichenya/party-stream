@@ -2,7 +2,7 @@ import type { VideoCaptureStrategy } from '@/types';
 import { querySelectorAllDeep } from '@/utils/dom-utils';
 
 export class BilibiliStrategy implements VideoCaptureStrategy {
-  platformId = 'bilibili';
+  platformId = 'bilibili' as const;
 
   findVideoElement(): HTMLVideoElement | HTMLCanvasElement | null {
     console.log('[BilibiliStrategy] Starting to search for video source...');

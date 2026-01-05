@@ -1,5 +1,6 @@
 import { defineConfig } from 'wxt';
 import tailwindcss from '@tailwindcss/vite';
+import { SUPPORTED_PLATFORM_PATTERNS } from './lib/platforms';
 
 // See https://wxt.dev/api/config.html
 export default defineConfig({
@@ -19,7 +20,7 @@ export default defineConfig({
     description: '多直播画中画聚合插件 - 同时观看所有主播们的反应',
     version: '1.0.0',
     permissions: ['activeTab', 'scripting', 'storage', 'tabs'],
-    host_permissions: ['*://*.bilibili.com/*', '*://*.douyu.com/*', '*://*.huya.com/*'],
+    host_permissions: [...SUPPORTED_PLATFORM_PATTERNS],
     action: {
       default_icon: 'logo.png',
     },

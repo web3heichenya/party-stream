@@ -3,6 +3,7 @@ import { onMounted, computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { usePartyStream } from '@/composables/usePartyStream';
+import { getPlatformIcon } from '@/lib/utils';
 import Layout from '@/components/ui/Layout.vue';
 import StreamCard from '@/components/StreamCard.vue';
 import {
@@ -16,11 +17,6 @@ import {
   Unlink,
   Pin,
 } from 'lucide-vue-next';
-
-// Platform Icons
-import iconBilibili from '@/assets/icons/bilibili.png';
-import iconDouyu from '@/assets/icons/douyu.png';
-import iconHuya from '@/assets/icons/huya.png';
 
 const { t } = useI18n();
 const router = useRouter();
@@ -50,21 +46,6 @@ const {
 onMounted(() => {
   init();
 });
-
-// Helper to get platform icon
-function getPlatformIcon(platform?: string): string | undefined {
-  if (!platform) return undefined;
-  switch (platform.toLowerCase()) {
-    case 'bilibili':
-      return iconBilibili;
-    case 'douyu':
-      return iconDouyu;
-    case 'huya':
-      return iconHuya;
-    default:
-      return undefined;
-  }
-}
 
 // Display limits (max 3)
 const recentPending = computed(() => pendingCaptures.value.slice(0, 3));

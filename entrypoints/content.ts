@@ -9,12 +9,13 @@ import { createPipOverlay, updatePipOverlay, destroyPipOverlay } from '@/compone
 import { isSupportedPlatform, getStreamerInfo } from '@/services/info-capture/factory';
 import { findMainVideoElement, captureVideoStream } from '@/services/dom-capture';
 import { StreamSender, StreamReceiver } from '@/services/webrtc-streamer';
+import { SUPPORTED_PLATFORM_PATTERNS } from '@/lib/platforms';
 import type { CaptureRegion, PipWindow } from '@/types';
 
 import '@/assets/styles/content.css';
 
 export default defineContentScript({
-  matches: ['*://*.bilibili.com/*', '*://*.douyu.com/*', '*://*.huya.com/*'],
+  matches: [...SUPPORTED_PLATFORM_PATTERNS],
   allFrames: false, // Support iframe
 
   main() {

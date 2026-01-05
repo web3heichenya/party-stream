@@ -1,9 +1,10 @@
 import type { InfoCaptureStrategy } from './types';
 import type { StreamerInfo } from '@/types';
+import { PLATFORM_LABELS } from '@/lib/platforms';
 
 export class HuyaInfoStrategy implements InfoCaptureStrategy {
   platformId = 'huya' as const;
-  platformLabel = '虎牙';
+  platformLabel = PLATFORM_LABELS.huya;
   hostPatterns = [/www\.huya\.com/, /huya\.com/];
 
   private roomIdExtractor(url: string): string {

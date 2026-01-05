@@ -3,6 +3,9 @@ import { HuyaStrategy } from './huya-strategy';
 import { BilibiliStrategy } from './bilibili-strategy';
 import { DouyuStrategy } from './douyu-strategy';
 import { GenericStrategy } from './generic-strategy';
+import { DouyinStrategy } from './douyin-strategy';
+import { TiktokStrategy } from './tiktok-strategy';
+import { TwitchStrategy } from './twitch-strategy';
 import { getStreamerInfo } from '@/services/info-capture/factory';
 
 export class VideoCaptureStrategyFactory {
@@ -22,6 +25,15 @@ export class VideoCaptureStrategyFactory {
           break;
         case 'douyu':
           this.strategies.set(platformId, new DouyuStrategy());
+          break;
+        case 'douyin':
+          this.strategies.set(platformId, new DouyinStrategy());
+          break;
+        case 'tiktok':
+          this.strategies.set(platformId, new TiktokStrategy());
+          break;
+        case 'twitch':
+          this.strategies.set(platformId, new TwitchStrategy());
           break;
         default:
           this.strategies.set(platformId, new GenericStrategy());

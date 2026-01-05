@@ -7,26 +7,7 @@ import { h, render } from 'vue';
 import type { Component } from 'vue';
 import { Volume2, VolumeX, X } from 'lucide-vue-next';
 import type { PipWindow } from '@/types';
-
-// Platform Icons
-import iconBilibili from '@/assets/icons/bilibili.png';
-import iconDouyu from '@/assets/icons/douyu.png';
-import iconHuya from '@/assets/icons/huya.png';
-
-// Helper to get platform icon URL
-function getPlatformIconUrl(platform?: string): string | undefined {
-  if (!platform) return undefined;
-  switch (platform.toLowerCase()) {
-    case 'bilibili':
-      return iconBilibili;
-    case 'douyu':
-      return iconDouyu;
-    case 'huya':
-      return iconHuya;
-    default:
-      return undefined;
-  }
-}
+import { getPlatformIcon } from '@/lib/utils';
 
 // Helper to render Vue icon component to SVG string
 function getIconHtml(icon: Component, className: string = 'w-4 h-4') {
@@ -70,7 +51,7 @@ export function createPipOverlay(options: PipOverlayOptions): HTMLElement {
     onSizeChange,
   } = options;
   const { id, streamerInfo, position, size, isMuted } = pipWindow;
-  const platformIconUrl = getPlatformIconUrl(streamerInfo.platform);
+  const platformIconUrl = getPlatformIcon(streamerInfo.platform);
 
   // Create container
   const container = document.createElement('div');

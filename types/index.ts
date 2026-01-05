@@ -1,6 +1,7 @@
 /**
  * Centralized Type Definitions
  */
+import type { PlatformId } from '@/lib/platforms';
 
 // ============ Window & Region Types ============
 export interface CaptureRegion {
@@ -36,8 +37,9 @@ export interface LayoutTemplate {
 }
 
 // ============ Streamer Types ============
+
 export interface StreamerInfo {
-  platform: 'bilibili' | 'douyu' | 'huya' | 'unknown';
+  platform: PlatformId;
   platformLabel: string;
   roomId: string;
   streamerName: string;
@@ -48,7 +50,7 @@ export interface StreamerInfo {
 
 // ============ Video Capture Types ============
 export interface VideoCaptureStrategy {
-  platformId: string;
+  platformId: PlatformId;
   findVideoElement(): HTMLVideoElement | HTMLCanvasElement | null;
 }
 

@@ -2,7 +2,7 @@ import type { VideoCaptureStrategy } from '@/types';
 import { querySelectorAllDeep } from '@/utils/dom-utils';
 
 export class DouyuStrategy implements VideoCaptureStrategy {
-  platformId = 'douyu';
+  platformId = 'douyu' as const;
 
   findVideoElement(): HTMLVideoElement | HTMLCanvasElement | null {
     console.log('[DouyuStrategy] Starting to search for video source...');

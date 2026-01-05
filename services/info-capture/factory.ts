@@ -9,6 +9,10 @@ import { BilibiliInfoStrategy } from './bilibili-strategy';
 import { DouyuInfoStrategy } from './douyu-strategy';
 import { HuyaInfoStrategy } from './huya-strategy';
 
+import { DouyinInfoStrategy } from './douyin-strategy';
+import { TiktokInfoStrategy } from './tiktok-strategy';
+import { TwitchInfoStrategy } from './twitch-strategy';
+
 // Re-export for backward compatibility
 export type { StreamerInfo };
 
@@ -16,6 +20,9 @@ const strategies: InfoCaptureStrategy[] = [
   new BilibiliInfoStrategy(),
   new DouyuInfoStrategy(),
   new HuyaInfoStrategy(),
+  new DouyinInfoStrategy(),
+  new TiktokInfoStrategy(),
+  new TwitchInfoStrategy(),
 ];
 
 /**
@@ -31,9 +38,9 @@ export function getStreamerInfo(url: string = window.location.href): StreamerInf
 
   return {
     platform: 'unknown',
-    platformLabel: '未知平台',
+    platformLabel: 'Unknown Platform',
     roomId: '',
-    streamerName: '未知主播',
+    streamerName: 'Unknown Streamer',
     roomUrl: url,
   };
 }

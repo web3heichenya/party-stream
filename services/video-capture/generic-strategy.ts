@@ -2,7 +2,7 @@ import type { VideoCaptureStrategy } from '@/types';
 import { querySelectorAllDeep } from '@/utils/dom-utils';
 
 export class GenericStrategy implements VideoCaptureStrategy {
-  platformId = 'generic';
+  platformId = 'unknown' as const;
 
   findVideoElement(): HTMLVideoElement | HTMLCanvasElement | null {
     console.log('[GenericStrategy] Starting to search for video source...');

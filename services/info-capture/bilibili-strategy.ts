@@ -1,9 +1,10 @@
 import type { InfoCaptureStrategy } from './types';
 import type { StreamerInfo } from '@/types';
+import { PLATFORM_LABELS } from '@/lib/platforms';
 
 export class BilibiliInfoStrategy implements InfoCaptureStrategy {
   platformId = 'bilibili' as const;
-  platformLabel = 'B站';
+  platformLabel = PLATFORM_LABELS.bilibili;
   hostPatterns = [/live\.bilibili\.com/];
 
   private roomIdExtractor(url: string): string {
