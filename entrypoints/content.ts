@@ -275,6 +275,11 @@ export default defineContentScript({
 
       console.log('[Party Stream] Found video element:', videoEl);
 
+      // Ensure video is playing before capture (prevents track muted in background tab)
+      if (videoEl instanceof HTMLVideoElement && videoEl.paused) {
+        await videoEl.play().catch(() => {});
+      }
+
       // --- Compute Corrected Region (Relative to video resolution) ---
       if (videoEl instanceof HTMLVideoElement) {
         const videoWidth = videoEl.videoWidth;
