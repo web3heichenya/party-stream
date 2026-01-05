@@ -164,6 +164,29 @@ export default defineBackground(() => {
   ) {
     if (!sourceTabId) return;
 
+    // Check if there's already a pending capture from this source tab
+    // If so, replace it instead of creating a duplicate
+    for (const [existingId, existingCapture] of pendingCaptures) {
+      if (existingCapture.sourceTabId === sourceTabId) {
+        pendingCaptures.delete(existingId);
+        console.log('[Party Stream] Replacing existing pending capture from same tab:', existingId);
+        break;
+      }
+    }
+
+    // Check if there's already an active/deployed window from this source tab
+    // If so, close it before creating a new pending capture
+    const existingWindows = windowManager
+      .getWindows()
+      .filter((w: PipWindow) => w.sourceTabId === sourceTabId);
+    for (const existingWindow of existingWindows) {
+      console.log(
+        '[Party Stream] Closing existing deployed window from same tab:',
+        existingWindow.id
+      );
+      handleClosePip(existingWindow.id);
+    }
+
     const captureId = `capture-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
     const pendingCapture: PendingCapture = {
