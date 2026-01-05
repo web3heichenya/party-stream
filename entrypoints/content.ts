@@ -440,7 +440,7 @@ export default defineContentScript({
     function showToast(message: string, _type: 'info' | 'success' | 'error') {
       const toast = document.createElement('div');
       toast.textContent = message;
-      toast.style.cssText = `position: fixed; top: 20px; left: 50%; transform: translateX(-50%); padding: 10px 20px; background: rgba(0,0,0,0.85); color: white; border-radius: 20px; z-index: 10000; font-size: 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.2); backdrop-filter: none;`;
+      toast.style.cssText = `position: fixed; top: 20px; left: 50%; transform: translateX(-50%); padding: 10px 20px; background: rgba(0,0,0,0.85); color: white; border-radius: 20px; z-index: 2147483647; font-size: 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.2); backdrop-filter: none; pointer-events: none;`;
       document.body.appendChild(toast);
       setTimeout(() => toast.remove(), 3000);
     }

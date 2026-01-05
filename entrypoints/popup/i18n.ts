@@ -20,6 +20,7 @@ const messages = {
       cannotDeployToSource: 'Cannot deploy to source tab',
       tryRefresh: 'Please try refreshing source/target pages.',
       deployError: 'Error during deployment',
+      dragToSelect: 'Drag to select stream area',
       regionSelectedSuccess: 'Region selected, please switch to target page to deploy',
     },
     actions: {
@@ -68,6 +69,7 @@ const messages = {
       emptyPending: '暂无待部署区域',
       emptyDeployed: '暂无已部署窗口',
       cannotDeployToSource: '无法部署到源标签页',
+      dragToSelect: '拖拽以选择直播区域',
       regionSelectedSuccess: '区域已选择，请切换到目标页面进行部署',
     },
     actions: {
