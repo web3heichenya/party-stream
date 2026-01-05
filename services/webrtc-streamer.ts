@@ -121,11 +121,15 @@ export class StreamSender {
   }
 
   stop() {
+    // Stop all local stream tracks to release the video capture
+    if (this.localStream) {
+      this.localStream.getTracks().forEach((track) => track.stop());
+      this.localStream = null;
+    }
     if (this.pc) {
       this.pc.close();
       this.pc = null;
     }
-    // Note: Not responsible for stopping stream, stream is managed externally
   }
 }
 

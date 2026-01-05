@@ -84,6 +84,16 @@ export default defineContentScript({
           break;
         }
 
+        case 'STOP_STREAM': {
+          // Clean up stream sender when PiP is closed
+          const sender = activeSenders.get(payload.captureId);
+          if (sender) {
+            sender.stop();
+            activeSenders.delete(payload.captureId);
+          }
+          break;
+        }
+
         case 'CLOSE_PIP':
           handleClosePip(payload.pipId);
           break;
@@ -271,36 +281,46 @@ export default defineContentScript({
         const videoHeight = videoEl.videoHeight;
 
         if (videoWidth && videoHeight) {
-          // Use computeContentRect to get real video display area (exclude black bars)
-          const contentRect = computeContentRect(videoEl);
+          let normalizedRegion: CaptureRegion;
 
-          // Compute offset relative to display area (pixels)
-          const relX = payload.region.x - contentRect.left;
-          const relY = payload.region.y - contentRect.top;
+          // Check if region is already normalized (all values between 0-1)
+          // This happens when restoring from an unpinned window
+          const isAlreadyNormalized =
+            payload.region.x >= 0 &&
+            payload.region.x <= 1 &&
+            payload.region.y >= 0 &&
+            payload.region.y <= 1 &&
+            payload.region.width > 0 &&
+            payload.region.width <= 1 &&
+            payload.region.height > 0 &&
+            payload.region.height <= 1 &&
+            payload.region.x + payload.region.width <= 1.01 && // Allow small floating point error
+            payload.region.y + payload.region.height <= 1.01;
 
-          const normalizedRegion = {
-            x: relX / contentRect.width,
-            y: relY / contentRect.height,
-            width: payload.region.width / contentRect.width,
-            height: payload.region.height / contentRect.height,
-          };
+          if (isAlreadyNormalized) {
+            // Region is already normalized (from restored capture), use as-is
+            normalizedRegion = { ...payload.region };
+          } else {
+            // Use computeContentRect to get real video display area (exclude black bars)
+            const contentRect = computeContentRect(videoEl);
 
-          // Boundary protection
-          normalizedRegion.x = Math.max(0, Math.min(1, normalizedRegion.x));
-          normalizedRegion.y = Math.max(0, Math.min(1, normalizedRegion.y));
-          normalizedRegion.width = Math.min(1 - normalizedRegion.x, normalizedRegion.width);
-          normalizedRegion.height = Math.min(1 - normalizedRegion.y, normalizedRegion.height);
+            // Compute offset relative to display area (pixels)
+            const relX = payload.region.x - contentRect.left;
+            const relY = payload.region.y - contentRect.top;
 
-          console.log('[Party Stream] Normalized Region:', {
-            original: payload.region,
-            contentRect: {
-              x: contentRect.x,
-              y: contentRect.y,
-              w: contentRect.width,
-              h: contentRect.height,
-            },
-            normalized: normalizedRegion,
-          });
+            normalizedRegion = {
+              x: relX / contentRect.width,
+              y: relY / contentRect.height,
+              width: payload.region.width / contentRect.width,
+              height: payload.region.height / contentRect.height,
+            };
+
+            // Boundary protection
+            normalizedRegion.x = Math.max(0, Math.min(1, normalizedRegion.x));
+            normalizedRegion.y = Math.max(0, Math.min(1, normalizedRegion.y));
+            normalizedRegion.width = Math.min(1 - normalizedRegion.x, normalizedRegion.width);
+            normalizedRegion.height = Math.min(1 - normalizedRegion.y, normalizedRegion.height);
+          }
 
           // Send normalized coordinates to Receiver
           browser.runtime.sendMessage({
@@ -402,7 +422,7 @@ export default defineContentScript({
           video
             .play()
             .then(() => console.log('[Party Stream] Auto-play successful'))
-            .catch((e) => console.error('[Party Stream] Auto-play failed:', e));
+            .catch((e) => console.warn('[Party Stream] Auto-play failed:', e));
         }
       };
 

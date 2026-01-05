@@ -13,6 +13,7 @@ export interface CaptureRegion {
 
 export interface PipWindow {
   id: string;
+  captureId: string;
   sourceTabId: number;
   targetTabId: number;
   streamerInfo: StreamerInfo;

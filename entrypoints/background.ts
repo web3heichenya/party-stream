@@ -222,6 +222,7 @@ export default defineBackground(() => {
 
     // Create window record
     const pipWindow = windowManager.addWindow({
+      captureId,
       sourceTabId: pending.sourceTabId,
       targetTabId,
       streamerInfo: pending.streamerInfo,
@@ -311,6 +312,19 @@ export default defineBackground(() => {
     const pipWindow = windows.find((w: PipWindow) => w.id === pipId);
     const targetTabId = pipWindow?.targetTabId;
     const sourceTabId = pipWindow?.sourceTabId; // Record source tab ID
+    const captureId = pipWindow?.captureId; // Get captureId for sender cleanup
+
+    // Notify source tab to stop the stream sender
+    if (sourceTabId && captureId) {
+      browser.tabs
+        .sendMessage(sourceTabId, {
+          type: 'STOP_STREAM',
+          payload: { captureId },
+        })
+        .catch(() => {
+          // Source tab might be closed, ignore error
+        });
+    }
 
     // Notify target tab to destroy PiP overlay
     if (targetTabId) {
