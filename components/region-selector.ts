@@ -191,8 +191,8 @@ export function createRegionSelector(
     function cleanup() {
       overlay.remove();
       document.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener('mousemove', onMouseMove, { capture: true });
+      window.removeEventListener('mouseup', onMouseUp, { capture: true });
     }
 
     function confirmSelection() {
@@ -224,6 +224,8 @@ export function createRegionSelector(
     // ===== Event Handling =====
 
     overlay.addEventListener('mousedown', (e) => {
+      // Prevent default to stop page from intercepting events
+      e.preventDefault();
       // Ignore right clicks
       if (e.button !== 0) return;
 
@@ -319,7 +321,8 @@ export function createRegionSelector(
         updateBox();
       }
     };
-    window.addEventListener('mousemove', onMouseMove);
+    // Use capture phase to intercept events before page handlers
+    window.addEventListener('mousemove', onMouseMove, { capture: true });
 
     const onMouseUp = () => {
       if (interactionMode === 'idle') return;
@@ -334,7 +337,8 @@ export function createRegionSelector(
         hint.style.opacity = '1';
       }
     };
-    window.addEventListener('mouseup', onMouseUp);
+    // Use capture phase to intercept events before page handlers
+    window.addEventListener('mouseup', onMouseUp, { capture: true });
 
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') cancelSelection();
