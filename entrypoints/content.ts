@@ -433,7 +433,7 @@ export default defineContentScript({
           type: 'REGION_SELECTED',
           payload: result,
         });
-        showSuccess('Region selected, please switch to target page to deploy');
+        showSuccess(i18n.global.t('home.regionSelectedSuccess'));
       }
     }
 

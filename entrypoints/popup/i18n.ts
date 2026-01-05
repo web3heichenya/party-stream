@@ -12,10 +12,6 @@ const messages = {
       },
     },
     home: {
-      selectRegion: 'Select Region',
-      selectStreamArea: 'Select Stream Area',
-      selectHint: 'Click to frame a video snippet for co-streaming.',
-      dragToSelect: 'Drag to select stream area',
       pending: 'Pending',
       deployed: 'Active',
       emptyPending: 'No pending captures',
@@ -24,6 +20,7 @@ const messages = {
       cannotDeployToSource: 'Cannot deploy to source tab',
       tryRefresh: 'Please try refreshing source/target pages.',
       deployError: 'Error during deployment',
+      regionSelectedSuccess: 'Region selected, please switch to target page to deploy',
     },
     actions: {
       deploy: 'Deploy',
@@ -32,9 +29,7 @@ const messages = {
       unmute: 'Unmute',
       close: 'Close',
       unpin: 'Unpin (Dock)',
-      viewAll: 'View Details',
-      clearAll: 'Clear All',
-      toggleMuteAll: 'Mute All / Unmute All',
+
       confirmClearAll: 'Are you sure you want to close all windows?',
       confirmRemoveAllPending: 'Are you sure you want to remove all pending captures?',
     },
@@ -47,11 +42,7 @@ const messages = {
         light: 'Light',
         dark: 'Dark',
       },
-      languages: {
-        system: 'System',
-        en: 'English',
-        zh: 'Chinese',
-      },
+
       quality: 'Streaming Quality',
       qualities: {
         low: 'Low (720p)',
@@ -72,13 +63,12 @@ const messages = {
       },
     },
     home: {
-      selectRegion: '框选区域',
-      dragToSelect: '拖拽以选择直播区域',
       pending: '待部署捕获',
       deployed: '已部署窗口',
       emptyPending: '暂无待部署区域',
       emptyDeployed: '暂无已部署窗口',
       cannotDeployToSource: '无法部署到源标签页',
+      regionSelectedSuccess: '区域已选择，请切换到目标页面进行部署',
     },
     actions: {
       deploy: '部署',
@@ -86,8 +76,6 @@ const messages = {
       mute: '静音',
       unmute: '取消静音',
       close: '关闭',
-      clearAll: '全部关闭',
-      toggleMuteAll: '全部静音/取消',
     },
     settings: {
       title: '设置',
@@ -97,11 +85,6 @@ const messages = {
         system: '跟随系统',
         light: '浅色',
         dark: '深色',
-      },
-      languages: {
-        system: '跟随系统',
-        en: 'English',
-        zh: '中文',
       },
       quality: '画质设置',
       qualities: {
