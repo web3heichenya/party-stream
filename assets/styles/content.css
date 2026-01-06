@@ -318,4 +318,7 @@
 .ps-selector-overlay svg {
   width: 16px;
   height: 16px;
+  stroke-width: 2px !important;
+  fill: none !important;
+  stroke: currentColor;
 }
