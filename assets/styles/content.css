@@ -140,6 +140,7 @@
 
 /* PiP Button Base */
 .ps-pip-btn--mute,
+.ps-pip-btn--refresh,
 .ps-pip-btn--close {
   display: flex;
   align-items: center;
@@ -155,11 +156,13 @@
   transition: background-color 0.15s ease;
 }
 
-.ps-pip-btn--mute:hover {
+.ps-pip-btn--mute:hover,
+.ps-pip-btn--refresh:hover {
   background: rgba(255, 255, 255, 0.3);
 }
 
-.ps-pip-btn--mute:active {
+.ps-pip-btn--mute:active,
+.ps-pip-btn--refresh:active {
   background: rgba(255, 255, 255, 0.4);
 }
 

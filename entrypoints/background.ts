@@ -153,6 +153,22 @@ export default defineBackground(() => {
         }
         break;
       }
+
+      case 'REFRESH_STREAM': {
+        // Forward refresh request from target tab to source tab
+        const pipWindow = windowManager.getWindows().find((w: PipWindow) => w.id === payload.pipId);
+        if (pipWindow?.sourceTabId && pipWindow.captureId) {
+          browser.tabs
+            .sendMessage(pipWindow.sourceTabId, {
+              type: 'REFRESH_STREAM',
+              payload: { captureId: pipWindow.captureId },
+            })
+            .catch((e) => {
+              console.error('[Party Stream] Failed to send refresh to source tab:', e);
+            });
+        }
+        break;
+      }
     }
   });
 

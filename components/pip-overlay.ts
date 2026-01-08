@@ -5,7 +5,7 @@
 
 import { h, render } from 'vue';
 import type { Component } from 'vue';
-import { Volume2, VolumeX, X } from 'lucide-vue-next';
+import { Volume2, VolumeX, X, RefreshCw } from 'lucide-vue-next';
 import type { PipWindow } from '@/types';
 import { getPlatformIcon } from '@/lib/utils';
 
@@ -27,6 +27,7 @@ const ICONS = {
   muted: getIconHtml(VolumeX),
   unmuted: getIconHtml(Volume2),
   close: getIconHtml(X),
+  refresh: getIconHtml(RefreshCw),
 };
 
 interface PipOverlayOptions {
@@ -34,6 +35,7 @@ interface PipOverlayOptions {
   videoStream?: MediaStream;
   onClose: (id: string) => void;
   onMuteToggle: (id: string) => void;
+  onRefresh: (id: string) => void;
   onPositionChange: (id: string, position: { x: number; y: number }) => void;
   onSizeChange: (id: string, size: { width: number; height: number }) => void;
 }
@@ -47,6 +49,7 @@ export function createPipOverlay(options: PipOverlayOptions): HTMLElement {
     videoStream,
     onClose,
     onMuteToggle,
+    onRefresh,
     onPositionChange,
     onSizeChange,
   } = options;
@@ -88,6 +91,9 @@ export function createPipOverlay(options: PipOverlayOptions): HTMLElement {
         <button class="ps-pip-btn--mute" title="切换静音">
           ${isMuted ? ICONS.muted : ICONS.unmuted}
         </button>
+        <button class="ps-pip-btn--refresh" title="刷新视频流">
+          ${ICONS.refresh}
+        </button>
         <button class="ps-pip-btn--close" title="关闭">
           ${ICONS.close}
         </button>
@@ -102,6 +108,7 @@ export function createPipOverlay(options: PipOverlayOptions): HTMLElement {
   const video = container.querySelector('video') as HTMLVideoElement;
   const placeholder = container.querySelector('.ps-pip-placeholder') as HTMLElement;
   const muteBtn = container.querySelector('.ps-pip-btn--mute') as HTMLButtonElement;
+  const refreshBtn = container.querySelector('.ps-pip-btn--refresh') as HTMLButtonElement;
   const closeBtn = container.querySelector('.ps-pip-btn--close') as HTMLButtonElement;
   const controls = container.querySelector('.ps-pip-controls') as HTMLElement;
   const resizeHandle = container.querySelector('.ps-pip-resize-handle') as HTMLElement;
@@ -253,6 +260,11 @@ export function createPipOverlay(options: PipOverlayOptions): HTMLElement {
   muteBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     onMuteToggle(id);
+  });
+
+  refreshBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    onRefresh(id);
   });
 
   closeBtn.addEventListener('click', (e) => {

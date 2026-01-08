@@ -120,6 +120,46 @@ export class StreamSender {
     browser.runtime.sendMessage(message);
   }
 
+  /**
+   * Replace the video track without rebuilding the WebRTC connection
+   */
+  async replaceTrack(newStream: MediaStream): Promise<boolean> {
+    if (!this.pc) {
+      console.warn('[WebrtcStreamer] No peer connection to replace track');
+      return false;
+    }
+
+    const newTrack = newStream.getVideoTracks()[0];
+    if (!newTrack) {
+      console.warn('[WebrtcStreamer] No video track in new stream');
+      return false;
+    }
+
+    const sender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
+    if (!sender) {
+      console.warn('[WebrtcStreamer] No video sender found');
+      return false;
+    }
+
+    try {
+      await sender.replaceTrack(newTrack);
+      // Update local stream reference
+      if (this.localStream) {
+        const oldTrack = this.localStream.getVideoTracks()[0];
+        if (oldTrack) {
+          this.localStream.removeTrack(oldTrack);
+          oldTrack.stop();
+        }
+        this.localStream.addTrack(newTrack);
+      }
+      console.log('[WebrtcStreamer] Track replaced successfully');
+      return true;
+    } catch (e) {
+      console.error('[WebrtcStreamer] Failed to replace track:', e);
+      return false;
+    }
+  }
+
   stop() {
     this.localStream = null;
     if (this.pc) {

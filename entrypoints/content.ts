@@ -94,6 +94,12 @@ export default defineContentScript({
           break;
         }
 
+        case 'REFRESH_STREAM': {
+          // Re-capture video and replace track
+          handleRefreshStream(payload.captureId);
+          break;
+        }
+
         case 'CLOSE_PIP':
           handleClosePip(payload.pipId);
           break;
@@ -351,6 +357,45 @@ export default defineContentScript({
       activeSenders.set(payload.captureId, sender);
     }
 
+    // ===== Refresh Stream (Source Side) =====
+
+    async function handleRefreshStream(captureId: string) {
+      console.log('[Party Stream] Refreshing stream:', captureId);
+
+      const sender = activeSenders.get(captureId);
+      if (!sender) {
+        console.warn('[Party Stream] No active sender for captureId:', captureId);
+        return;
+      }
+
+      // Re-find the video element
+      const videoEl = findMainVideoElement();
+      if (!videoEl) {
+        console.error('[Party Stream] Video element not found during refresh');
+        return;
+      }
+
+      // Ensure video is playing
+      if (videoEl instanceof HTMLVideoElement && videoEl.paused) {
+        await videoEl.play().catch(() => {});
+      }
+
+      // Re-capture the stream
+      const newStream = captureVideoStream(videoEl);
+      if (!newStream) {
+        console.error('[Party Stream] Failed to capture video stream during refresh');
+        return;
+      }
+
+      // Replace the track
+      const success = await sender.replaceTrack(newStream);
+      if (success) {
+        console.log('[Party Stream] Stream refreshed successfully');
+      } else {
+        console.error('[Party Stream] Failed to replace track');
+      }
+    }
+
     // ===== Receiver =====
 
     function handlePrepareReceiver(payload: { window: PipWindow; captureId: string }) {
@@ -367,6 +412,9 @@ export default defineContentScript({
         },
         onMuteToggle: (id) => {
           browser.runtime.sendMessage({ type: 'TOGGLE_DEPLOYED_MUTE', payload: { pipId: id } });
+        },
+        onRefresh: (id) => {
+          browser.runtime.sendMessage({ type: 'REFRESH_STREAM', payload: { pipId: id } });
         },
         onPositionChange: (id, position) => {
           browser.runtime.sendMessage({
