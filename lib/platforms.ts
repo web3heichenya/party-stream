@@ -14,12 +14,21 @@ export const SUPPORTED_PLATFORM_PATTERNS = [
   '*://*.douyin.com/*',
   '*://*.tiktok.com/*',
   '*://*.twitch.tv/*',
+  '*://*.youtube.com/*',
 ] as const;
 
 /**
  * Platform identifiers used internally
  */
-export type PlatformId = 'bilibili' | 'douyu' | 'huya' | 'douyin' | 'tiktok' | 'twitch' | 'unknown';
+export type PlatformId =
+  | 'bilibili'
+  | 'douyu'
+  | 'huya'
+  | 'douyin'
+  | 'tiktok'
+  | 'twitch'
+  | 'youtube'
+  | 'unknown';
 
 /**
  * Platform display labels (Chinese)
@@ -31,4 +40,5 @@ export const PLATFORM_LABELS: Record<Exclude<PlatformId, 'unknown'>, string> = {
   douyin: '抖音',
   tiktok: 'TikTok',
   twitch: 'Twitch',
+  youtube: 'YouTube',
 };

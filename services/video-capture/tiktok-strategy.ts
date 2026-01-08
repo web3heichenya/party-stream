@@ -1,5 +1,5 @@
 import type { VideoCaptureStrategy } from '@/types';
-import { querySelectorAllDeep } from '@/utils/dom-utils';
+import { querySelectorAllDeep } from '@/lib/utils';
 
 export class TiktokStrategy implements VideoCaptureStrategy {
   platformId = 'tiktok' as const;

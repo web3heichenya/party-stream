@@ -12,6 +12,7 @@ import { HuyaInfoStrategy } from './huya-strategy';
 import { DouyinInfoStrategy } from './douyin-strategy';
 import { TiktokInfoStrategy } from './tiktok-strategy';
 import { TwitchInfoStrategy } from './twitch-strategy';
+import { YouTubeInfoStrategy } from './youtube-strategy';
 
 // Re-export for backward compatibility
 export type { StreamerInfo };
@@ -23,6 +24,7 @@ const strategies: InfoCaptureStrategy[] = [
   new DouyinInfoStrategy(),
   new TiktokInfoStrategy(),
   new TwitchInfoStrategy(),
+  new YouTubeInfoStrategy(),
 ];
 
 /**

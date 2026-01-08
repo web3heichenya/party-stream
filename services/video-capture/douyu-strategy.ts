@@ -1,5 +1,5 @@
 import type { VideoCaptureStrategy } from '@/types';
-import { querySelectorAllDeep } from '@/utils/dom-utils';
+import { querySelectorAllDeep } from '@/lib/utils';
 
 export class DouyuStrategy implements VideoCaptureStrategy {
   platformId = 'douyu' as const;

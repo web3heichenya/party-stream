@@ -6,6 +6,7 @@ import { GenericStrategy } from './generic-strategy';
 import { DouyinStrategy } from './douyin-strategy';
 import { TiktokStrategy } from './tiktok-strategy';
 import { TwitchStrategy } from './twitch-strategy';
+import { YouTubeStrategy } from './youtube-strategy';
 import { getStreamerInfo } from '@/services/info-capture/factory';
 
 export class VideoCaptureStrategyFactory {
@@ -34,6 +35,9 @@ export class VideoCaptureStrategyFactory {
           break;
         case 'twitch':
           this.strategies.set(platformId, new TwitchStrategy());
+          break;
+        case 'youtube':
+          this.strategies.set(platformId, new YouTubeStrategy());
           break;
         default:
           this.strategies.set(platformId, new GenericStrategy());
