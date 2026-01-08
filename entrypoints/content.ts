@@ -20,32 +20,49 @@ export default defineContentScript({
 
   main() {
     console.log('[Party Stream] Content script loaded');
-
     const pipContainers = new Map<string, HTMLElement>();
     const pipRegions = new Map<string, CaptureRegion>(); // Store latest crop region for each PiP
     const activeSenders = new Map<string, StreamSender>();
     const activeReceivers = new Map<string, StreamReceiver>();
 
+    // Track muted state for each sender's track (captureId -> isMuted)
+    const senderTrackMuted = new Map<string, boolean>();
+
+    // ===== Fullscreen Change Handler (moved outside message listener) =====
+    document.addEventListener('fullscreenchange', () => {
+      const fullscreenElement = document.fullscreenElement;
+      pipContainers.forEach((container) => {
+        if (fullscreenElement) {
+          // Enter fullscreen: Move PiP inside fullscreen element
+          fullscreenElement.appendChild(container);
+          // Ensure z-index is high enough
+          container.style.zIndex = '2147483647';
+        } else {
+          // Exit fullscreen: Move back to body
+          document.body.appendChild(container);
+          // Restore default z-index (remove inline style, use CSS class)
+          container.style.zIndex = '';
+        }
+      });
+    });
+
+    // ===== Visibility Change Handler (auto-refresh muted tracks) =====
+    document.addEventListener('visibilitychange', async () => {
+      if (document.visibilityState === 'visible') {
+        console.log('[Party Stream] Tab became visible, checking tracks...');
+
+        // Check all active senders for muted tracks
+        for (const [captureId, isMuted] of senderTrackMuted.entries()) {
+          if (isMuted) {
+            console.log('[Party Stream] Auto-refreshing muted track for:', captureId);
+            await handleRefreshStream(captureId);
+          }
+        }
+      }
+    });
+
     browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       const { type, payload } = message;
-
-      // Monitor fullscreen changes to ensure PiP remains visible in fullscreen mode (Reparenting)
-      document.addEventListener('fullscreenchange', () => {
-        const fullscreenElement = document.fullscreenElement;
-        pipContainers.forEach((container) => {
-          if (fullscreenElement) {
-            // Enter fullscreen: Move PiP inside fullscreen element
-            fullscreenElement.appendChild(container);
-            // Ensure z-index is high enough
-            container.style.zIndex = '2147483647';
-          } else {
-            // Exit fullscreen: Move back to body
-            document.body.appendChild(container);
-            // Restore default z-index (remove inline style, use CSS class)
-            container.style.zIndex = '';
-          }
-        });
-      });
 
       switch (type) {
         case 'SHOW_REGION_SELECTOR':
@@ -349,6 +366,22 @@ export default defineContentScript({
       if (!stream) {
         console.error('[Party Stream] Failed to capture video stream');
         return;
+      }
+
+      // Monitor track state for auto-refresh
+      const videoTrack = stream.getVideoTracks()[0];
+      if (videoTrack) {
+        senderTrackMuted.set(payload.captureId, videoTrack.muted);
+
+        videoTrack.onmute = () => {
+          console.log('[Party Stream] Track muted (no data):', payload.captureId);
+          senderTrackMuted.set(payload.captureId, true);
+        };
+
+        videoTrack.onunmute = () => {
+          console.log('[Party Stream] Track unmuted (data flowing):', payload.captureId);
+          senderTrackMuted.set(payload.captureId, false);
+        };
       }
 
       const sender = new StreamSender(payload.captureId, payload.targetTabId);

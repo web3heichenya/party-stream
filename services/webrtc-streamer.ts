@@ -49,7 +49,7 @@ export class StreamSender {
         }
 
         // Get configured bitrate or default to 20Mbps (Ultra)
-        let maxBitrate = 20_000_000;
+        let maxBitrate = 5_000_000;
         try {
           const result = await browser.storage.local.get('videoBitrate');
           if (result && typeof result.videoBitrate === 'number') {
