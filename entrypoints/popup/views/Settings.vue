@@ -21,7 +21,7 @@ const qualities = [
 const version = browser.runtime.getManifest().version;
 
 const currentTheme = ref<string>(localStorage.getItem('theme') || 'system');
-const currentLang = ref<string>(localStorage.getItem('lang') || 'en');
+const currentLang = ref<string>(localStorage.getItem('lang') || locale.value);
 const currentQuality = ref<number>(20_000_000); // Default Ultra
 
 // Theme Logic
