@@ -18,7 +18,7 @@ export default defineConfig({
   manifest: {
     name: '派派流',
     description: '多直播画中画聚合插件 - 同时观看所有主播们的反应',
-    version: '1.1.0',
+    version: '1.2.0',
     permissions: ['activeTab', 'scripting', 'storage'],
     host_permissions: [...SUPPORTED_PLATFORM_PATTERNS],
     action: {
