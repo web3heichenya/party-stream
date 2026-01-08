@@ -1,0 +1,17 @@
+/* ===== Marquee Animation ===== */
+.marquee-container {
+  width: max-content;
+}
+
+.marquee-content {
+  animation: marquee 15s linear infinite;
+}
+
+@keyframes marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-100%);
+  }
+}

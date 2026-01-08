@@ -4,6 +4,8 @@ import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { ArrowLeft, Monitor, Moon, Sun } from 'lucide-vue-next';
 import Layout from '@/components/ui/Layout.vue';
+import { PLATFORM_LABELS } from '@/lib/platforms';
+import { getPlatformIcon } from '@/lib/utils';
 
 const { t, locale } = useI18n();
 const router = useRouter();
@@ -105,7 +107,7 @@ onMounted(async () => {
     </header>
 
     <!-- Content -->
-    <div class="h-full w-full overflow-y-auto px-5 pb-5 pt-20 space-y-8">
+    <div class="h-full w-full overflow-y-auto px-5 pb-24 pt-16 space-y-6">
       <!-- Theme Settings -->
       <section>
         <h2 class="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-4 ml-1">
@@ -194,11 +196,55 @@ onMounted(async () => {
           </div>
         </div>
       </section>
+    </div>
 
+    <!-- Fixed Footer -->
+    <div
+      class="absolute bottom-0 left-0 right-0 z-50 pt-2 pb-1 bg-background/80 backdrop-blur-md border-t border-border/50"
+    >
       <!-- Version Footer -->
-      <div class="pt-4 pb-2 text-center">
+      <div class="text-center">
         <div class="text-[10px] theme-transition font-mono text-muted-foreground/60">
           v{{ version }}
+        </div>
+
+        <!-- Platform Support Marquee -->
+        <div
+          class="mt-1 w-full overflow-hidden relative opacity-60 hover:opacity-100 transition-opacity"
+        >
+          <!-- Gradient Masks -->
+          <div
+            class="absolute left-0 top-0 bottom-0 w-8 z-10 bg-linear-to-r from-background to-transparent pointer-events-none"
+          ></div>
+          <div
+            class="absolute right-0 top-0 bottom-0 w-8 z-10 bg-linear-to-l from-background to-transparent pointer-events-none"
+          ></div>
+
+          <div class="marquee-container flex items-center gap-4 whitespace-nowrap py-1">
+            <!-- Duplicate content for seamless loop -->
+            <div class="marquee-content flex gap-4 items-center">
+              <div
+                v-for="([id, label], index) in Object.entries(PLATFORM_LABELS)"
+                :key="id"
+                class="flex items-center gap-1.5 text-[10px] font-medium text-muted-foreground"
+              >
+                <img :src="getPlatformIcon(id)" class="w-3 h-3 object-contain opacity-80" alt="" />
+                <span>{{ label }}</span>
+                <span class="mx-1 opacity-50">・</span>
+              </div>
+            </div>
+            <div class="marquee-content flex gap-4 items-center">
+              <div
+                v-for="([id, label], index) in Object.entries(PLATFORM_LABELS)"
+                :key="`${id}-dup`"
+                class="flex items-center gap-1.5 text-[10px] font-medium text-muted-foreground"
+              >
+                <img :src="getPlatformIcon(id)" class="w-3 h-3 object-contain opacity-80" alt="" />
+                <span>{{ label }}</span>
+                <span class="mx-1 opacity-50">・</span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
