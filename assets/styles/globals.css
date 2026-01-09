@@ -65,7 +65,9 @@
 
 body {
   width: 360px;
-  height: 600px;
+  height: 580px;
+  margin: 0;
+  padding: 0;
   overflow: hidden;
   /* Prevent global scrollbar */
   background: var(--color-background);

@@ -313,15 +313,15 @@ const handleScroll = (e: Event) => {
   scrollbar-width: none;
 }
 
-/* Custom Animation for "Smoke/Glow" Effect - REDUCED RANGE */
+/* Custom Animation for "Smoke/Glow" Effect */
 @keyframes pulse-glow {
   0%,
   100% {
-    filter: drop-shadow(0 0 5px rgba(168, 85, 247, 0.4));
+    filter: drop-shadow(0 0 8px rgba(168, 85, 247, 0.45));
   }
   50% {
-    filter: drop-shadow(0 0 15px rgba(168, 85, 247, 0.7))
-      drop-shadow(0 0 5px rgba(192, 132, 252, 0.5));
+    filter: drop-shadow(0 0 20px rgba(168, 85, 247, 0.7))
+      drop-shadow(0 0 8px rgba(192, 132, 252, 0.5));
   }
 }
 

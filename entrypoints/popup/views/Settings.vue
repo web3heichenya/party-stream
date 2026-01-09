@@ -220,9 +220,9 @@ onMounted(async () => {
             class="absolute right-0 top-0 bottom-0 w-8 z-10 bg-linear-to-l from-background to-transparent pointer-events-none"
           ></div>
 
-          <div class="marquee-container flex items-center gap-4 whitespace-nowrap py-1">
+          <div class="marquee-container flex items-center whitespace-nowrap py-1">
             <!-- Duplicate content for seamless loop -->
-            <div class="marquee-content flex gap-4 items-center">
+            <div class="marquee-content flex gap-4 items-center pr-4">
               <div
                 v-for="([id, label], index) in Object.entries(PLATFORM_LABELS)"
                 :key="id"
@@ -233,7 +233,7 @@ onMounted(async () => {
                 <span class="mx-1 opacity-50">・</span>
               </div>
             </div>
-            <div class="marquee-content flex gap-4 items-center">
+            <div class="marquee-content flex gap-4 items-center pr-4">
               <div
                 v-for="([id, label], index) in Object.entries(PLATFORM_LABELS)"
                 :key="`${id}-dup`"
