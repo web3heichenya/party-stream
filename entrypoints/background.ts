@@ -76,6 +76,21 @@ export default defineBackground(() => {
         handleClosePip(payload.pipId);
         break;
 
+      case 'UPDATE_VOLUME': {
+        const pipWin = windowManager.getWindows().find((w: PipWindow) => w.id === payload.pipId);
+        if (pipWin) {
+          const isMuted = payload.volume === 0;
+          windowManager.updateWindow(payload.pipId, { volume: payload.volume, isMuted });
+          browser.tabs.sendMessage(pipWin.targetTabId, {
+            type: 'UPDATE_PIP',
+            payload: { pipId: payload.pipId, updates: { volume: payload.volume, isMuted } },
+          });
+          // Notify popup
+          browser.runtime.sendMessage({ type: 'WINDOWS_UPDATED' }).catch(() => {});
+        }
+        break;
+      }
+
       case 'TOGGLE_DEPLOYED_MUTE':
         handleToggleMute(payload.pipId);
         break;
@@ -246,6 +261,7 @@ export default defineBackground(() => {
       position: { x: 100, y: 50 },
       size: { width: 480, height: 270 },
       isMuted: true,
+      volume: 1,
       isVisible: true,
     });
 

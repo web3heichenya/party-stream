@@ -21,6 +21,7 @@ export interface PipWindow {
   position: { x: number; y: number };
   size: { width: number; height: number };
   isMuted: boolean;
+  volume: number; // 0-1 range
   isVisible: boolean;
   createdAt: number;
 }

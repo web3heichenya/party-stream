@@ -443,8 +443,13 @@ export default defineContentScript({
           browser.runtime.sendMessage({ type: 'CLOSE_PIP', payload: { pipId: id } });
           handleClosePip(id);
         },
-        onMuteToggle: (id) => {
-          browser.runtime.sendMessage({ type: 'TOGGLE_DEPLOYED_MUTE', payload: { pipId: id } });
+        onVolumeChange: (id, volume) => {
+          browser.runtime.sendMessage({ type: 'UPDATE_VOLUME', payload: { pipId: id, volume } });
+          const cont = pipContainers.get(id);
+          if (cont) {
+            const vid = cont.querySelector('video');
+            if (vid) vid.volume = volume;
+          }
         },
         onRefresh: (id) => {
           browser.runtime.sendMessage({ type: 'REFRESH_STREAM', payload: { pipId: id } });
@@ -546,7 +551,7 @@ export default defineContentScript({
     function showToast(message: string, _type: 'info' | 'success' | 'error') {
       const toast = document.createElement('div');
       toast.textContent = message;
-      toast.style.cssText = `position: fixed; top: 20px; left: 50%; transform: translateX(-50%); padding: 10px 20px; background: rgba(0,0,0,0.85); color: white; border-radius: 20px; z-index: 2147483647; font-size: 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.2); backdrop-filter: none; pointer-events: none;`;
+      toast.style.cssText = `position: fixed; top: 20px; left: 50%; transform: translateX(-50%); padding: 10px 20px; background: rgba(0,0,0,0.75); color: white; border-radius: 20px; z-index: 2147483647; font-size: 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.2); backdrop-filter: none; pointer-events: none;`;
       document.body.appendChild(toast);
       setTimeout(() => toast.remove(), 3000);
     }

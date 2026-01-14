@@ -32,6 +32,33 @@ const pendingCaptures = ref<PendingCapture[]>([]);
 const deployedWindows = ref<PipWindow[]>([]);
 const currentTabId = ref<number | null>(null);
 
+// Load Pending Captures
+async function loadPendingCaptures() {
+  try {
+    const response = await browser.runtime.sendMessage({ type: 'GET_PENDING_CAPTURES' });
+    pendingCaptures.value = response?.captures || [];
+  } catch (error) {
+    console.error('[Popup] Failed to load pending captures:', error);
+  }
+}
+
+// Load Deployed Windows
+async function loadWindows() {
+  try {
+    const response = await browser.runtime.sendMessage({ type: 'GET_WINDOWS' });
+    deployedWindows.value = response?.windows || [];
+  } catch (error) {
+    console.error('[Popup] Failed to load windows:', error);
+  }
+}
+
+// Listen for updates from background
+browser.runtime.onMessage.addListener((message) => {
+  if (message.type === 'WINDOWS_UPDATED') {
+    loadWindows();
+  }
+});
+
 export function usePartyStream() {
   // Computed Properties
   const allDeployedMuted = computed(() => {
@@ -78,26 +105,6 @@ export function usePartyStream() {
       }
     } catch {
       platformStatus.value = { isActive: false, textKey: 'app.status.error' };
-    }
-  }
-
-  // Load Pending Captures
-  async function loadPendingCaptures() {
-    try {
-      const response = await browser.runtime.sendMessage({ type: 'GET_PENDING_CAPTURES' });
-      pendingCaptures.value = response?.captures || [];
-    } catch (error) {
-      console.error('[Popup] Failed to load pending captures:', error);
-    }
-  }
-
-  // Load Deployed Windows
-  async function loadWindows() {
-    try {
-      const response = await browser.runtime.sendMessage({ type: 'GET_WINDOWS' });
-      deployedWindows.value = response?.windows || [];
-    } catch (error) {
-      console.error('[Popup] Failed to load windows:', error);
     }
   }
 

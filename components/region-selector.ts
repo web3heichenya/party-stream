@@ -5,6 +5,7 @@
 
 import type { RegionSelectorResult } from '@/types';
 import { getStreamerInfo } from '@/services/info-capture/factory';
+import { findMainVideoElement } from '@/services/dom-capture';
 
 // Re-export for backward compatibility
 export type { RegionSelectorResult };
@@ -28,6 +29,77 @@ export function createRegionSelector(
   return new Promise((resolve) => {
     const streamerInfo = getStreamerInfo();
     const { i18n } = options;
+
+    // ===== Video Bounds Detection =====
+    const videoEl = findMainVideoElement();
+    let videoBounds: DOMRect | null = null;
+
+    if (videoEl) {
+      // Compute actual video content area (handles object-fit: contain black bars)
+      videoBounds = computeVideoContentRect(videoEl);
+      console.log('[Region Selector] Video bounds detected:', videoBounds);
+    } else {
+      console.warn('[Region Selector] No video element found, selection unrestricted');
+    }
+
+    // Helper: Compute video content rect (excluding black bars from object-fit: contain)
+    function computeVideoContentRect(video: HTMLVideoElement | HTMLCanvasElement): DOMRect {
+      const rect = video.getBoundingClientRect();
+
+      if (video instanceof HTMLCanvasElement) {
+        return rect;
+      }
+
+      const style = window.getComputedStyle(video);
+      const objectFit = style.objectFit || 'contain';
+      const videoRatio = video.videoWidth / video.videoHeight;
+      const elementRatio = rect.width / rect.height;
+
+      let width = rect.width;
+      let height = rect.height;
+      let x = rect.left;
+      let y = rect.top;
+
+      if (objectFit === 'contain' && videoRatio && elementRatio) {
+        if (videoRatio > elementRatio) {
+          // Video wider than container, letterboxing top/bottom
+          height = width / videoRatio;
+          y += (rect.height - height) / 2;
+        } else {
+          // Video taller than container, pillarboxing left/right
+          width = height * videoRatio;
+          x += (rect.width - width) / 2;
+        }
+      }
+      // For 'fill', 'cover', 'none', 'scale-down' - use full rect
+      return new DOMRect(x, y, width, height);
+    }
+
+    // Helper: Clamp coordinates to video bounds
+    function clampToVideoBounds(px: number, py: number): { x: number; y: number } {
+      if (!videoBounds) return { x: px, y: py };
+      return {
+        x: Math.max(videoBounds.left, Math.min(videoBounds.right, px)),
+        y: Math.max(videoBounds.top, Math.min(videoBounds.bottom, py)),
+      };
+    }
+
+    // Helper: Clamp rect to video bounds
+    function clampRectToVideoBounds(rect: { x: number; y: number; width: number; height: number }) {
+      if (!videoBounds) return rect;
+
+      let { x, y, width, height } = rect;
+
+      // Clamp position
+      x = Math.max(videoBounds.left, x);
+      y = Math.max(videoBounds.top, y);
+
+      // Clamp size to not exceed video bounds
+      width = Math.min(width, videoBounds.right - x);
+      height = Math.min(height, videoBounds.bottom - y);
+
+      return { x, y, width: Math.max(0, width), height: Math.max(0, height) };
+    }
 
     // State
     let interactionMode: 'draw' | 'move' | 'resize' | 'idle' = 'idle';
@@ -255,6 +327,15 @@ export function createRegionSelector(
       }
 
       // Case 4: Clicked Outside (Draw New)
+      // Check if click is within video bounds
+      if (videoBounds) {
+        const clamped = clampToVideoBounds(startX, startY);
+        if (clamped.x !== startX || clamped.y !== startY) {
+          // Click is outside video area, don't start drawing
+          return;
+        }
+      }
+
       interactionMode = 'draw';
       overlay.style.cursor = 'crosshair';
 
@@ -276,17 +357,36 @@ export function createRegionSelector(
       const clientY = e.clientY;
 
       if (interactionMode === 'draw') {
-        const width = Math.abs(clientX - startX);
-        const height = Math.abs(clientY - startY);
-        const left = Math.min(startX, clientX);
-        const top = Math.min(startY, clientY);
+        // Clamp end point to video bounds
+        const clamped = clampToVideoBounds(clientX, clientY);
+        const width = Math.abs(clamped.x - startX);
+        const height = Math.abs(clamped.y - startY);
+        const left = Math.min(startX, clamped.x);
+        const top = Math.min(startY, clamped.y);
         currentRect = { x: left, y: top, width, height };
         updateBox();
       } else if (interactionMode === 'move') {
         const dx = clientX - startX;
         const dy = clientY - startY;
-        currentRect.x = initialRect.x + dx;
-        currentRect.y = initialRect.y + dy;
+        let newRect = {
+          x: initialRect.x + dx,
+          y: initialRect.y + dy,
+          width: initialRect.width,
+          height: initialRect.height,
+        };
+        // Clamp entire rect to video bounds
+        newRect = clampRectToVideoBounds(newRect);
+        // Ensure width/height don't change when clamping position
+        if (videoBounds) {
+          if (newRect.x + initialRect.width > videoBounds.right) {
+            newRect.x = videoBounds.right - initialRect.width;
+          }
+          if (newRect.y + initialRect.height > videoBounds.bottom) {
+            newRect.y = videoBounds.bottom - initialRect.height;
+          }
+        }
+        currentRect.x = newRect.x;
+        currentRect.y = newRect.y;
         updateBox();
       } else if (interactionMode === 'resize' && resizeHandle) {
         let newX = initialRect.x;
@@ -317,7 +417,7 @@ export function createRegionSelector(
           newY = newY - newH;
         }
 
-        currentRect = { x: newX, y: newY, width: newW, height: newH };
+        currentRect = clampRectToVideoBounds({ x: newX, y: newY, width: newW, height: newH });
         updateBox();
       }
     };

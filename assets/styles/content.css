@@ -325,3 +325,85 @@
   fill: none !important;
   stroke: currentColor;
 }
+
+/* ===== Volume Control Styles ===== */
+.ps-pip-btn--volume {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.2);
+  color: white;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.ps-pip-btn--volume:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.ps-pip-btn--volume:active {
+  background: rgba(255, 255, 255, 0.4);
+}
+
+/* Volume Control Container */
+.ps-pip-volume-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.ps-pip-volume-slider-wrapper {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 8px;
+  margin-top: 8px;
+  background: rgba(0, 0, 0, 0.85);
+  border-radius: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.ps-pip-volume-container.show-slider .ps-pip-volume-slider-wrapper {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.ps-pip-volume-slider {
+  width: 4px;
+  height: 80px;
+  appearance: none;
+  background: rgba(255, 255, 255, 0.4);
+  border-radius: 2px;
+  cursor: pointer;
+  writing-mode: vertical-lr;
+  direction: rtl;
+}
+
+.ps-pip-volume-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  background: white;
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+.ps-pip-volume-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  background: white;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
