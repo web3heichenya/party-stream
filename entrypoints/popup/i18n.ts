@@ -1,152 +1,29 @@
 import { createI18n } from 'vue-i18n';
 
-const messages = {
-  en: {
-    app: {
-      title: 'Party Stream',
-      status: {
-        connecting: 'Connecting...',
-        connected: 'Connected: {platform}',
-        unsupported: 'Unsupported Page',
-        error: 'Connection Failed',
-      },
-    },
-    home: {
-      pending: 'Pending',
-      deployed: 'Active',
-      emptyPending: 'No pending captures',
-      emptyDeployed: 'No active windows',
-      deployFailed: 'Deploy Failed',
-      cannotDeployToSource: 'Cannot deploy to source tab',
-      tryRefresh: 'Please try refreshing source/target pages.',
-      deployError: 'Error during deployment',
-      dragToSelect: 'Drag to select stream area',
-      regionSelectedSuccess: 'Region selected, please switch to target page to deploy',
-    },
-    actions: {
-      deploy: 'Deploy',
-      remove: 'Remove',
-      mute: 'Mute',
-      unmute: 'Unmute',
-      close: 'Close',
-      unpin: 'Unpin (Dock)',
-      confirmClearAll: 'Are you sure you want to close all windows?',
-      confirmRemoveAllPending: 'Are you sure you want to remove all pending captures?',
-      cancel: 'Cancel',
-      confirm: 'Confirm',
-    },
-    scenes: {
-      title: 'Scene Management',
-      save: 'Save Scene',
-      noWindows: 'No active windows to save',
-      enterName: 'Enter scene name',
-      saved: 'Scene saved',
-      saveFailed: 'Failed to save scene',
-      empty: 'No saved scenes',
-      streams: 'Streams',
-      apply: 'Apply Scene',
-      share: 'Share Scene',
-      delete: 'Delete Scene',
-      linkCopied: 'Share link copied!',
-      sharePrompt: 'Copy this link to share:',
-      confirmDelete: 'Delete this scene?',
-      import: 'Import Scene',
-      importTitle: 'Import Scene Data',
-      importPlaceholder: 'Paste scene data here...',
-      invalidData: 'Invalid scene data',
-    },
-    settings: {
-      title: 'Settings',
-      theme: 'Theme',
-      language: 'Language',
-      themes: {
-        system: 'System',
-        light: 'Light',
-        dark: 'Dark',
-      },
+// Import separate locale files
+import en from './locales/en';
+import zhCN from './locales/zh-CN';
+import ja from './locales/ja';
+import ko from './locales/ko';
 
-      quality: 'Streaming Quality',
-      qualities: {
-        low: 'Low (720p)',
-        standard: 'Standard (1080p)',
-        high: 'High (2K)',
-        ultra: 'Ultra (4K)',
-      },
-    },
-  },
-  'zh-CN': {
-    app: {
-      title: '派派流',
-      status: {
-        connecting: '检测中...',
-        connected: '已连接: {platform}',
-        unsupported: '不支持的页面',
-        error: '无法检测平台',
-      },
-    },
-    home: {
-      pending: '待部署捕获',
-      deployed: '已部署窗口',
-      emptyPending: '暂无待部署区域',
-      emptyDeployed: '暂无已部署窗口',
-      cannotDeployToSource: '无法部署到源标签页',
-      dragToSelect: '拖拽以选择直播区域',
-      regionSelectedSuccess: '区域已选择，请切换到目标页面进行部署',
-    },
-    actions: {
-      deploy: '部署',
-      remove: '移除',
-      mute: '静音',
-      unmute: '取消静音',
-      close: '关闭',
-      confirmClearAll: '确定要关闭所有窗口吗？',
-      confirmRemoveAllPending: '确定要移除所有待部署项吗？',
-      cancel: '取消',
-      confirm: '确认',
-    },
-    scenes: {
-      title: '场景管理',
-      save: '保存场景',
-      noWindows: '没有已部署的窗口',
-      enterName: '请输入场景名称',
-      saved: '场景已保存',
-      saveFailed: '保存场景失败',
-      empty: '暂无保存的场景',
-      streams: '个直播间',
-      apply: '应用场景',
-      share: '分享场景',
-      delete: '删除场景',
-      linkCopied: '分享链接已复制！',
-      sharePrompt: '请复制以下链接分享：',
-      confirmDelete: '确定删除该场景吗？',
-      import: '导入场景',
-      importTitle: '导入场景数据',
-      importPlaceholder: '在此粘贴场景数据...',
-      invalidData: '无效的场景数据',
-    },
-    settings: {
-      title: '设置',
-      theme: '主题',
-      language: '语言',
-      themes: {
-        system: '跟随系统',
-        light: '浅色',
-        dark: '深色',
-      },
-      quality: '画质设置',
-      qualities: {
-        low: '流畅 (720p)',
-        standard: '高清 (1080p)',
-        high: '超清 (2K)',
-        ultra: '蓝光 (4K)',
-      },
-    },
-  },
+const messages = {
+  en,
+  'zh-CN': zhCN,
+  ja,
+  ko,
+};
+
+const getBrowserLocale = () => {
+  const lang = navigator.language;
+  if (lang === 'zh-CN') return 'zh-CN';
+  if (lang.startsWith('ja')) return 'ja';
+  if (lang.startsWith('ko')) return 'ko';
+  return 'en';
 };
 
 const i18n = createI18n({
   legacy: false,
-  locale: navigator.language === 'zh-CN' ? 'zh-CN' : 'en',
+  locale: getBrowserLocale(),
   fallbackLocale: 'en',
   messages,
 });

@@ -11,6 +11,7 @@ const { t, locale } = useI18n();
 const router = useRouter();
 
 const themes = ['system', 'light', 'dark'] as const;
+const languages = ['en', 'zh', 'ja', 'ko'] as const;
 
 // Preset bitrates
 const qualities = [
@@ -148,26 +149,21 @@ onMounted(async () => {
         <div class="bg-secondary/50 p-1.5 rounded-xl border border-white/5">
           <div class="grid grid-cols-2 gap-1">
             <button
-              @click="setLang('en')"
+              v-for="lang in languages"
+              :key="lang"
+              @click="setLang(lang === 'zh' ? 'zh-CN' : lang)"
               class="flex items-center justify-center py-4 rounded-lg text-sm font-medium transition-all duration-300"
               :class="
-                currentLang === 'en'
+                currentLang === (lang === 'zh' ? 'zh-CN' : lang)
                   ? 'bg-background card-shadow text-primary font-bold ring-1 ring-black/5 dark:ring-white/10'
                   : 'text-muted-foreground hover:bg-background/50 hover:text-foreground'
               "
             >
-              <span class="text-lg mr-2">🇺🇸</span> English
-            </button>
-            <button
-              @click="setLang('zh-CN')"
-              class="flex items-center justify-center py-4 rounded-lg text-sm font-medium transition-all duration-300"
-              :class="
-                currentLang === 'zh-CN'
-                  ? 'bg-background card-shadow text-primary font-bold ring-1 ring-black/5 dark:ring-white/10'
-                  : 'text-muted-foreground hover:bg-background/50 hover:text-foreground'
-              "
-            >
-              <span class="text-lg mr-2">🇨🇳</span> 中文
+              <span class="text-lg mr-2" v-if="lang === 'en'">🇺🇸</span>
+              <span class="text-lg mr-2" v-else-if="lang === 'zh'">🇨🇳</span>
+              <span class="text-lg mr-2" v-else-if="lang === 'ja'">🇯🇵</span>
+              <span class="text-lg mr-2" v-else-if="lang === 'ko'">🇰🇷</span>
+              {{ t(`settings.languages.${lang}`) }}
             </button>
           </div>
         </div>
