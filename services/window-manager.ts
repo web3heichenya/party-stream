@@ -160,6 +160,31 @@ class WindowManager {
     });
     this.notifyListeners();
   }
+  /**
+   * Calculate grid position for a new window
+   */
+  getGridPosition(
+    index: number,
+    viewport: { width: number; height: number },
+    windowSize: { width: number; height: number }
+  ): { x: number; y: number } {
+    const gap = 20; // Gap between windows
+    const margin = 50; // Initial margin from top-left
+
+    // Calculate how many columns can fit in the viewport width
+    // ensuring we have at least 1 column
+    const availableWidth = viewport.width - margin * 2;
+    const columns = Math.max(1, Math.floor(availableWidth / (windowSize.width + gap)));
+
+    // Calculate row and column index
+    const colIndex = index % columns;
+    const rowIndex = Math.floor(index / columns);
+
+    const x = margin + colIndex * (windowSize.width + gap);
+    const y = margin + rowIndex * (windowSize.height + gap);
+
+    return { x, y };
+  }
 }
 
 // Export singleton

@@ -597,13 +597,31 @@ export default defineBackground(() => {
     const calculatedHeight = Math.round(baseWidth / regionAspectRatio);
     const windowSize = { width: baseWidth, height: calculatedHeight };
 
+    // Get Viewport Size from target tab to calculate grid position
+    let viewport = { width: 1920, height: 1080 }; // Default fallback
+    try {
+      const dims = (await browser.tabs.sendMessage(targetTabId, {
+        type: 'GET_VIEWPORT_SIZE',
+      })) as { width?: number; height?: number };
+      if (dims && dims.width && dims.height) {
+        viewport = { width: dims.width, height: dims.height };
+      }
+    } catch {
+      // Ignore viewport fetch errors, use default
+      // console.warn('[Party Stream] Could not get viewport size for grid, using default');
+    }
+
+    // Calculate Grid Position
+    const currentCount = windowManager.getWindowCount();
+    const position = windowManager.getGridPosition(currentCount, viewport, windowSize);
+
     const pipWindow = windowManager.addWindow({
       captureId,
       sourceTabId: pending.sourceTabId,
       targetTabId,
       streamerInfo: pending.streamerInfo,
       region: pending.region,
-      position: { x: 100, y: 50 },
+      position,
       size: windowSize,
       volume: initialVolume,
       isVisible: true,
