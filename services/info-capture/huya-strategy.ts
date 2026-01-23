@@ -24,9 +24,16 @@ export class HuyaInfoStrategy implements InfoCaptureStrategy {
   }
 
   private extractAvatar(): string | undefined {
-    // img#avatar-img
-    const img = document.querySelector('#avatar-img');
-    return (img as HTMLImageElement)?.src || undefined;
+    const selectors = ['#avatar-img', '.host-pic img'];
+
+    for (const selector of selectors) {
+      const img = document.querySelector(selector) as HTMLImageElement | null;
+      if (img?.src) {
+        return img.src;
+      }
+    }
+
+    return undefined;
   }
 
   private extractCategory(): string | undefined {
