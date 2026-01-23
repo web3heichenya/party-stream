@@ -16,6 +16,8 @@ import {
   PinOff,
   Unlink,
   Pin,
+  Package,
+  Save,
 } from 'lucide-vue-next';
 
 const { t } = useI18n();
@@ -41,6 +43,7 @@ const {
   allPendingMuted, // Updated
   handleDeployAll,
   handleUnpinAll,
+  handleSaveScene,
 } = usePartyStream();
 
 onMounted(() => {
@@ -97,6 +100,15 @@ const handleScroll = (e: Event) => {
             :class="platformStatus.isActive ? 'bg-green-500' : 'bg-red-400'"
           ></span>
         </div>
+
+        <!-- Scenes Button -->
+        <button
+          class="w-9 h-9 rounded-full glass-panel card-shadow flex items-center justify-center text-muted-foreground hover:text-primary transition-colors"
+          :title="t('scenes.title')"
+          @click="router.push('/scenes')"
+        >
+          <Package class="w-4 h-4" />
+        </button>
 
         <!-- Settings Button -->
         <button
@@ -198,9 +210,9 @@ const handleScroll = (e: Event) => {
                 @click.stop="handleTogglePendingMute(item.sourceTabId)"
               >
                 <component
-                  :is="item.isMuted ? VolumeX : Volume2"
+                  :is="(item.volume ?? 0) === 0 ? VolumeX : Volume2"
                   class="w-3.5 h-3.5"
-                  :class="item.isMuted ? 'text-destructive' : ''"
+                  :class="(item.volume ?? 0) === 0 ? 'text-destructive' : ''"
                 />
               </button>
               <button
@@ -242,6 +254,13 @@ const handleScroll = (e: Event) => {
             </button>
             <button
               class="w-7 h-7 flex items-center justify-center rounded-full hover:bg-white hover:shadow-sm text-muted-foreground hover:text-primary transition-all"
+              :title="t('scenes.save')"
+              @click="handleSaveScene"
+            >
+              <Save class="w-4 h-4" />
+            </button>
+            <button
+              class="w-7 h-7 flex items-center justify-center rounded-full hover:bg-white hover:shadow-sm text-muted-foreground hover:text-primary transition-all"
               @click="handleToggleAllDeployedMute"
             >
               <component
@@ -279,9 +298,9 @@ const handleScroll = (e: Event) => {
                 @click.stop="handleToggleDeployedMute(win.id)"
               >
                 <component
-                  :is="win.isMuted ? VolumeX : Volume2"
+                  :is="win.volume === 0 ? VolumeX : Volume2"
                   class="w-3.5 h-3.5"
-                  :class="win.isMuted ? 'text-destructive' : ''"
+                  :class="win.volume === 0 ? 'text-destructive' : ''"
                 />
               </button>
               <button

@@ -106,21 +106,24 @@ class WindowManager {
   }
 
   /**
-   * Toggle window mute state
+   * Toggle window mute state (toggles volume between 0 and previous value or default 1)
    */
   toggleMute(id: string): boolean {
     const window = this.windows.get(id);
     if (!window) return false;
 
-    return this.updateWindow(id, { isMuted: !window.isMuted });
+    // Toggle: if volume is 0, set to 1; otherwise set to 0
+    const newVolume = window.volume === 0 ? 100 : 0;
+    return this.updateWindow(id, { volume: newVolume });
   }
 
   /**
-   * Global mute/unmute
+   * Global mute/unmute (sets volume to 0 or 1)
    */
   setAllMuted(muted: boolean): void {
+    const targetVolume = muted ? 0 : 100;
     for (const [id] of this.windows) {
-      this.updateWindow(id, { isMuted: muted });
+      this.updateWindow(id, { volume: targetVolume });
     }
   }
 

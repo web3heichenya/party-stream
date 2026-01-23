@@ -10,11 +10,8 @@ const { t } = useI18n();
 const router = useRouter();
 const {
   pendingCaptures,
-  allPendingMuted,
   handleDeploy,
   handleRemovePending,
-  handleToggleAllPendingMute,
-  handleRemoveAllPending,
   handleTogglePendingMute,
   currentTabId,
 } = usePartyStream();
@@ -82,12 +79,12 @@ const {
             <button
               class="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:bg-secondary transition-colors"
               @click.stop="handleTogglePendingMute(capture.sourceTabId)"
-              :title="capture.isMuted ? t('actions.unmute') : t('actions.mute')"
+              :title="(capture.volume ?? 0) === 0 ? t('actions.unmute') : t('actions.mute')"
             >
               <component
-                :is="capture.isMuted ? VolumeX : Volume2"
+                :is="(capture.volume ?? 0) === 0 ? VolumeX : Volume2"
                 class="w-3.5 h-3.5"
-                :class="capture.isMuted ? 'text-destructive' : ''"
+                :class="(capture.volume ?? 0) === 0 ? 'text-destructive' : ''"
               />
             </button>
             <button

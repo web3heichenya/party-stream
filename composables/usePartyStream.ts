@@ -1,5 +1,7 @@
 import { ref, computed } from 'vue';
 import type { PipWindow, StreamerInfo, CaptureRegion } from '@/types';
+import type { Scene, SceneStream } from '@/types/scene';
+import { generateSceneId } from '@/services/scene-manager';
 
 // Pending Capture Type
 export interface PendingCapture {
@@ -8,7 +10,7 @@ export interface PendingCapture {
   region: CaptureRegion;
   streamerInfo: StreamerInfo;
   createdAt: number;
-  isMuted?: boolean; // Added
+  volume?: number; // 0 means muted
 }
 
 import i18n from '@/entrypoints/popup/i18n';
@@ -62,11 +64,13 @@ browser.runtime.onMessage.addListener((message) => {
 export function usePartyStream() {
   // Computed Properties
   const allDeployedMuted = computed(() => {
-    return deployedWindows.value.length > 0 && deployedWindows.value.every((w) => w.isMuted);
+    return deployedWindows.value.length > 0 && deployedWindows.value.every((w) => w.volume === 0);
   });
 
   const allPendingMuted = computed(() => {
-    return pendingCaptures.value.length > 0 && pendingCaptures.value.every((p) => p.isMuted);
+    return (
+      pendingCaptures.value.length > 0 && pendingCaptures.value.every((p) => (p.volume ?? 0) === 0)
+    );
   });
 
   // Computed Status Text for UI
@@ -178,7 +182,7 @@ export function usePartyStream() {
   async function handleToggleAllDeployedMute() {
     await browser.runtime.sendMessage({
       type: 'SET_ALL_DEPLOYED_MUTE',
-      payload: { isMuted: !allDeployedMuted.value },
+      payload: { mute: !allDeployedMuted.value },
     });
     await loadWindows();
   }
@@ -187,7 +191,7 @@ export function usePartyStream() {
   async function handleToggleAllPendingMute() {
     await browser.runtime.sendMessage({
       type: 'SET_ALL_PENDING_MUTE',
-      payload: { isMuted: !allPendingMuted.value },
+      payload: { mute: !allPendingMuted.value },
     });
     setTimeout(() => loadPendingCaptures(), 200);
   }
@@ -226,6 +230,101 @@ export function usePartyStream() {
     }
     await loadPendingCaptures();
     await loadWindows();
+  }
+
+  // Save current layout as a scene
+  async function handleSaveScene() {
+    if (deployedWindows.value.length === 0) {
+      alert(t('scenes.noWindows') || '没有已部署的窗口');
+      return;
+    }
+
+    const sceneName = prompt(t('scenes.enterName') || '请输入场景名称', 'My Scene');
+    if (!sceneName) return;
+
+    try {
+      // Get current tab info as target
+      const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+      if (!tab?.id) return;
+
+      // Get target tab streamer info
+      let targetInfo: StreamerInfo | null = null;
+      try {
+        const resp = await browser.tabs.sendMessage(tab.id, { type: 'CHECK_PLATFORM' });
+        if (resp?.isSupported) {
+          targetInfo = resp.streamerInfo;
+        }
+      } catch (e) {
+        console.warn('Failed to check platform during save', e);
+      }
+
+      // Create scene
+      const windows = deployedWindows.value;
+
+      // Note: We store the actual pixel sizes from PipWindow
+      // These will be scaled proportionally when applying based on new viewport
+      // We use a reference viewport of 1920x1080 for consistent scaling
+
+      const sourceStreams: SceneStream[] = windows.map((w) => ({
+        platform: w.streamerInfo.platform,
+        roomId: w.streamerInfo.roomId,
+        roomUrl: w.streamerInfo.roomUrl,
+        streamerName: w.streamerInfo.streamerName,
+        avatar: w.streamerInfo.avatar,
+        // Store region as-is (already normalized 0-1 or pixel coords depending on source)
+        region: {
+          x: w.region.x,
+          y: w.region.y,
+          width: w.region.width,
+          height: w.region.height,
+        },
+        // Store actual pixel aspect ratio from window size to preserve correct proportions
+        // Using w.size (pixel dimensions) not w.region (which may be normalized)
+        regionAspectRatio: w.size.width / w.size.height,
+        // Store pixel positions/sizes as percentages of a reference 1920x1080 viewport
+        position: {
+          x: `${((w.position.x / 1920) * 100).toFixed(2)}%`,
+          y: `${((w.position.y / 1080) * 100).toFixed(2)}%`,
+        },
+        size: {
+          width: `${((w.size.width / 1920) * 100).toFixed(2)}%`,
+          height: `${((w.size.height / 1080) * 100).toFixed(2)}%`,
+        },
+        volume: w.volume,
+      }));
+
+      const scene: Scene = {
+        version: 1,
+        id: generateSceneId(),
+        name: sceneName,
+        createdAt: Date.now(),
+        targetStream: targetInfo
+          ? {
+              platform: targetInfo.platform,
+              roomId: targetInfo.roomId,
+              roomUrl: targetInfo.roomUrl,
+              streamerName: targetInfo.streamerName,
+              avatar: targetInfo.avatar,
+              region: { x: 0, y: 0, width: 1, height: 1 },
+              regionAspectRatio: 16 / 9, // Default 16:9 for full viewport target
+              position: { x: '0%', y: '0%' },
+              size: { width: '100%', height: '100%' },
+              volume: 1,
+            }
+          : sourceStreams[0],
+        sourceStreams,
+      };
+
+      await browser.runtime.sendMessage({
+        type: 'SAVE_SCENE',
+        payload: { scene },
+      });
+
+      alert(t('scenes.saved') || '场景已保存');
+    } catch (e) {
+      console.error('[Popup] Failed to save scene:', e);
+      alert(t('scenes.saveFailed') || '保存失败');
+    }
   }
 
   // Unpin All Active Windows
@@ -267,5 +366,6 @@ export function usePartyStream() {
     handleClearAll,
     handleDeployAll,
     handleUnpinAll,
+    handleSaveScene,
   };
 }

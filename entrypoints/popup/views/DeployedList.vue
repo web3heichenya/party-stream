@@ -64,12 +64,12 @@ const { deployedWindows, handleToggleDeployedMute, handleCloseWindow, handleUnpi
             <button
               class="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:bg-secondary transition-colors"
               @click.stop="handleToggleDeployedMute(win.id)"
-              :title="win.isMuted ? t('actions.unmute') : t('actions.mute')"
+              :title="win.volume === 0 ? t('actions.unmute') : t('actions.mute')"
             >
               <component
-                :is="win.isMuted ? VolumeX : Volume2"
+                :is="win.volume === 0 ? VolumeX : Volume2"
                 class="w-3.5 h-3.5"
-                :class="win.isMuted ? 'text-destructive' : ''"
+                :class="win.volume === 0 ? 'text-destructive' : ''"
               />
             </button>
             <button

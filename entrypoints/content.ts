@@ -124,25 +124,41 @@ export default defineContentScript({
         case 'TOGGLE_MUTE': {
           const container = pipContainers.get(payload.pipId);
           if (container) {
-            const video = container.querySelector('video');
-            if (video) video.muted = !video.muted;
-            updatePipOverlay(container, { isMuted: video?.muted });
+            const video = container.querySelector('video') as HTMLVideoElement;
+            if (video) {
+              // Toggle: if volume is 0, set to 1; otherwise set to 0
+              const newVolume = video.volume === 0 || video.muted ? 100 : 0;
+              video.volume = newVolume;
+              video.muted = newVolume === 0;
+              updatePipOverlay(container, { volume: newVolume });
+            }
           }
           break;
         }
 
         case 'UPDATE_PIP': {
-          // Handle state updates from background (e.g., mute)
+          // Handle state updates from background (e.g., volume)
           const { pipId, updates } = payload;
           const container = pipContainers.get(pipId);
           if (!container) break;
 
-          const video = container.querySelector('video');
+          const video = container.querySelector('video') as HTMLVideoElement;
 
-          // Handle mute state
-          if (updates.isMuted !== undefined && video) {
-            video.muted = updates.isMuted;
-            updatePipOverlay(container, { isMuted: updates.isMuted });
+          // Handle volume state
+          if (updates.volume !== undefined && video) {
+            video.volume = updates.volume;
+            video.muted = updates.volume === 0;
+            updatePipOverlay(container, { volume: updates.volume });
+          }
+
+          // Handle position updates
+          if (updates.position) {
+            updatePipOverlay(container, { position: updates.position });
+          }
+
+          // Handle size updates
+          if (updates.size) {
+            updatePipOverlay(container, { size: updates.size });
           }
 
           // Handle other possible updates (e.g., region)
@@ -174,6 +190,13 @@ export default defineContentScript({
           sendResponse({
             isSupported: isSupportedPlatform(),
             streamerInfo: getStreamerInfo(),
+          });
+          return true;
+
+        case 'GET_VIEWPORT_SIZE':
+          sendResponse({
+            width: window.innerWidth,
+            height: window.innerHeight,
           });
           return true;
       }
@@ -290,9 +313,20 @@ export default defineContentScript({
     }) {
       console.log('[Party Stream] Received stream request', payload);
 
-      const videoEl = findMainVideoElement();
+      // Wait for video element with retry
+      let videoEl: HTMLVideoElement | HTMLCanvasElement | null = null;
+      const maxRetries = 10;
+      const retryDelay = 500;
+
+      for (let i = 0; i < maxRetries; i++) {
+        videoEl = findMainVideoElement();
+        if (videoEl) break;
+        console.log(`[Party Stream] Video element not found, retrying (${i + 1}/${maxRetries})...`);
+        await new Promise((r) => setTimeout(r, retryDelay));
+      }
+
       if (!videoEl) {
-        console.error('[Party Stream] Video element not found');
+        console.error('[Party Stream] Video element not found after retries');
         return;
       }
 
@@ -311,19 +345,19 @@ export default defineContentScript({
         if (videoWidth && videoHeight) {
           let normalizedRegion: CaptureRegion;
 
+          console.log('[Party Stream] Incoming region:', payload.region);
+
           // Check if region is already normalized (all values between 0-1)
-          // This happens when restoring from an unpinned window
+          // This happens when restoring from scene or unpinned window
+          // A region is considered normalized if width and height are <= 1
+          // (pixel coords would have width/height in hundreds or thousands)
           const isAlreadyNormalized =
-            payload.region.x >= 0 &&
-            payload.region.x <= 1 &&
-            payload.region.y >= 0 &&
-            payload.region.y <= 1 &&
             payload.region.width > 0 &&
             payload.region.width <= 1 &&
             payload.region.height > 0 &&
-            payload.region.height <= 1 &&
-            payload.region.x + payload.region.width <= 1.01 && // Allow small floating point error
-            payload.region.y + payload.region.height <= 1.01;
+            payload.region.height <= 1;
+
+          console.log('[Party Stream] isAlreadyNormalized:', isAlreadyNormalized);
 
           if (isAlreadyNormalized) {
             // Region is already normalized (from restored capture), use as-is

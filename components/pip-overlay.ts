@@ -54,7 +54,8 @@ export function createPipOverlay(options: PipOverlayOptions): HTMLElement {
     onPositionChange,
     onSizeChange,
   } = options;
-  const { id, streamerInfo, position, size, isMuted, volume = 1 } = pipWindow;
+  const { id, streamerInfo, position, size, volume = 0 } = pipWindow;
+  const isMuted = volume === 0; // Derive muted state from volume
   const platformIconUrl = getPlatformIcon(streamerInfo.platform);
 
   // Create container
@@ -196,8 +197,8 @@ export function createPipOverlay(options: PipOverlayOptions): HTMLElement {
   let resizeStartX = 0;
   let resizeStartWidth = 0;
 
-  // Size constraints (dynamic aspect ratio from user's selected region)
-  const ASPECT_RATIO = pipWindow.region.width / pipWindow.region.height;
+  // Size constraints (use initial window size for aspect ratio)
+  const ASPECT_RATIO = size.width / size.height;
   const MIN_WIDTH = 200;
   const MAX_WIDTH = 800;
 
@@ -347,16 +348,21 @@ export function createPipOverlay(options: PipOverlayOptions): HTMLElement {
  */
 export function updatePipOverlay(
   container: HTMLElement,
-  updates: Partial<Pick<PipWindow, 'isMuted' | 'volume' | 'position' | 'size' | 'isVisible'>>
+  updates: Partial<Pick<PipWindow, 'volume' | 'position' | 'size' | 'isVisible'>>
 ): void {
-  if (updates.isMuted !== undefined) {
+  if (updates.volume !== undefined) {
     const video = container.querySelector('video') as HTMLVideoElement;
     const volumeBtn = container.querySelector('.ps-pip-btn--volume') as HTMLButtonElement;
-    video.muted = updates.isMuted;
+    const volumeSlider = container.querySelector('.ps-pip-volume-slider') as HTMLInputElement;
+    const isMuted = updates.volume === 0;
 
-    volumeBtn.innerHTML = updates.isMuted
+    video.muted = isMuted;
+    video.volume = updates.volume;
+    volumeSlider.value = String(Math.round(updates.volume * 100));
+
+    volumeBtn.innerHTML = isMuted
       ? ICONS.muted
-      : video.volume < 0.5
+      : updates.volume < 0.5
         ? ICONS.volumeLow
         : ICONS.volumeHigh;
   }
