@@ -102,9 +102,15 @@ export class StreamSender {
     this.localStream = stream;
     await this.initPeerConnectionWithStream(stream);
 
+    const pc = this.pc;
+    if (!pc) {
+      console.warn('[WebrtcStreamer] Peer connection not initialized');
+      return;
+    }
+
     // Create Offer
-    const offer = await this.pc.createOffer();
-    await this.pc.setLocalDescription(offer);
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
 
     // Send Offer
     this.sendSignal('SIGNAL_OFFER', {
@@ -124,9 +130,15 @@ export class StreamSender {
     this.closePeerConnection();
     await this.initPeerConnectionWithStream(this.localStream);
 
+    const pc = this.pc;
+    if (!pc) {
+      console.warn('[WebrtcStreamer] Peer connection not initialized');
+      return false;
+    }
+
     try {
-      const offer = await this.pc!.createOffer();
-      await this.pc!.setLocalDescription(offer);
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
       this.sendSignal('SIGNAL_OFFER', { sdp: offer });
       return true;
     } catch (e) {

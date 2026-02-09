@@ -23,6 +23,7 @@ export default defineContentScript({
     const pipContainers = new Map<string, HTMLElement>();
     const pipRegions = new Map<string, CaptureRegion>(); // Store latest crop region for each PiP
     const pipVolumes = new Map<string, number>(); // Store latest volume (0-100) for each PiP
+    const pipStreamIds = new Map<string, string>(); // pipId -> captureId(streamId), for receiver cleanup
     const activeSenders = new Map<string, StreamSender>();
     const activeReceivers = new Map<string, StreamReceiver>();
 
@@ -124,6 +125,7 @@ export default defineContentScript({
             sender.stop();
             activeSenders.delete(payload.captureId);
           }
+          senderTrackMuted.delete(payload.captureId);
           break;
         }
 
@@ -146,6 +148,7 @@ export default defineContentScript({
               const newVolume = video.volume === 0 || video.muted ? 100 : 0;
               video.volume = newVolume / 100; // Convert to 0-1 for HTMLVideoElement
               video.muted = newVolume === 0;
+              pipVolumes.set(payload.pipId, newVolume);
               updatePipOverlay(container, { volume: newVolume });
             }
           }
@@ -505,6 +508,7 @@ export default defineContentScript({
       const pipWindow = payload.window;
       const streamId = payload.captureId;
       pipVolumes.set(pipWindow.id, pipWindow.volume ?? 0);
+      pipStreamIds.set(pipWindow.id, streamId);
 
       const container = createPipOverlay({
         window: pipWindow,
@@ -600,6 +604,16 @@ export default defineContentScript({
     // ===== Common Logic =====
 
     function handleClosePip(pipId: string) {
+      const streamId = pipStreamIds.get(pipId);
+      if (streamId) {
+        const receiver = activeReceivers.get(streamId);
+        if (receiver) {
+          receiver.stop();
+          activeReceivers.delete(streamId);
+        }
+        pipStreamIds.delete(pipId);
+      }
+
       const container = pipContainers.get(pipId);
       if (container) {
         destroyPipOverlay(container);
