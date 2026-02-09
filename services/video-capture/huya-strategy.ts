@@ -5,7 +5,7 @@ export class HuyaStrategy implements VideoCaptureStrategy {
   platformId = 'huya' as const;
 
   findVideoElement(): HTMLVideoElement | HTMLCanvasElement | null {
-    console.log('[HuyaStrategy] Starting to search for video source...');
+    // keep quiet by default
 
     // 1. Search Video
     const videos = querySelectorAllDeep('video') as HTMLVideoElement[];
@@ -46,7 +46,7 @@ export class HuyaStrategy implements VideoCaptureStrategy {
       });
 
       const bestVideo = sorted[0];
-      console.log('[HuyaStrategy] Selected Video:', bestVideo.id, bestVideo.className);
+      // ok
       return bestVideo;
     }
 
@@ -64,7 +64,7 @@ export class HuyaStrategy implements VideoCaptureStrategy {
           const rectB = b.getBoundingClientRect();
           return rectB.width * rectB.height - rectA.width * rectA.height;
         });
-        console.log('[HuyaStrategy] Selected Canvas:', validCanvases[0]);
+        // ok
         return validCanvases[0];
       }
     }

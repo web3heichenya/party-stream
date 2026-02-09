@@ -20,7 +20,7 @@ export interface PipWindow {
   region: CaptureRegion;
   position: { x: number; y: number };
   size: { width: number; height: number };
-  volume: number; // 0-1 range, 0 means muted
+  volume: number; // 0-100 integer range, 0 means muted
   isVisible: boolean;
   createdAt: number;
 }

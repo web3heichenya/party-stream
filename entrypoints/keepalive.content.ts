@@ -20,7 +20,7 @@ export default defineContentScript({
     }
     (window as unknown as { __partyStreamKeepalive: boolean }).__partyStreamKeepalive = true;
 
-    console.log('[Party Stream] Keepalive activated (main world)');
+    // Keep quiet by default; this runs on every supported page load.
 
     // Override document.hidden
     Object.defineProperty(document, 'hidden', {
@@ -51,7 +51,6 @@ export default defineContentScript({
       options?: boolean | AddEventListenerOptions
     ) {
       if (type === 'visibilitychange') {
-        console.log('[Party Stream] Blocked visibilitychange listener registration');
         return;
       }
       return originalAddEventListener.call(this, type, listener, options);
@@ -65,7 +64,6 @@ export default defineContentScript({
         return blockedHandler;
       },
       set: function (handler: ((this: Document, ev: Event) => unknown) | null) {
-        console.log('[Party Stream] Blocked onvisibilitychange handler');
         blockedHandler = handler;
         // Don't actually set it
       },

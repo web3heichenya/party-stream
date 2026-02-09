@@ -77,7 +77,7 @@ function waitForTabComplete(tabId: number, timeoutMs = 15000): Promise<boolean> 
 }
 
 export default defineBackground(() => {
-  console.log('[Party Stream] Background service worker started');
+  // Keep startup quiet in production; logs should be actionable.
 
   // Store active capture streams
   const activeStreams = new Map<string, MediaStream>();
@@ -109,11 +109,13 @@ export default defineBackground(() => {
             const tab = await browser.tabs.get(payload.tabId);
             const currentMuted = tab.mutedInfo?.muted || false;
             await browser.tabs.update(payload.tabId, { muted: !currentMuted });
+            sendResponse({ success: true });
           } catch (e) {
-            console.error('Failed to toggle tab mute', e);
+            console.error('[Party Stream] Failed to toggle tab mute:', e);
+            sendResponse({ success: false, error: String(e) });
           }
         })();
-        break;
+        return true;
 
       case 'DEPLOY_CAPTURE':
         handleDeployCapture(payload.captureId, payload.targetTabId)
@@ -123,67 +125,80 @@ export default defineBackground(() => {
 
       case 'REMOVE_PENDING_CAPTURE':
         pendingCaptures.delete(payload.captureId);
-        break;
+        sendResponse({ success: true });
+        return true;
 
       case 'CLOSE_PIP':
         handleClosePip(payload.pipId);
-        break;
+        sendResponse({ success: true });
+        return true;
 
       case 'UPDATE_VOLUME': {
         const pipWin = windowManager.getWindows().find((w: PipWindow) => w.id === payload.pipId);
         if (pipWin) {
           windowManager.updateWindow(payload.pipId, { volume: payload.volume });
-          browser.tabs.sendMessage(pipWin.targetTabId, {
-            type: 'UPDATE_PIP',
-            payload: { pipId: payload.pipId, updates: { volume: payload.volume } },
-          });
+          browser.tabs
+            .sendMessage(pipWin.targetTabId, {
+              type: 'UPDATE_PIP',
+              payload: { pipId: payload.pipId, updates: { volume: payload.volume } },
+            })
+            .catch((e) => console.warn('[Party Stream] Failed to update PIP:', e));
           // Notify popup
-          browser.runtime.sendMessage({ type: 'WINDOWS_UPDATED' }).catch(() => {});
+          browser.runtime.sendMessage({ type: 'WINDOWS_UPDATED' }).catch(() => {
+            // Popup may be closed, ignore
+          });
         }
-        break;
+        sendResponse({ success: true });
+        return true;
       }
 
       case 'TOGGLE_DEPLOYED_MUTE':
         handleToggleMute(payload.pipId);
-        break;
+        sendResponse({ success: true });
+        return true;
 
       case 'RESTORE_PENDING_CAPTURE':
         handleRestorePendingCapture(payload.pipId);
-        break;
+        sendResponse({ success: true });
+        return true;
 
       case 'GET_WINDOWS':
         sendResponse({ windows: windowManager.getWindows() });
         return true;
 
       case 'SET_ALL_DEPLOYED_MUTE': {
-        // Applies to Deployed Windows Only - set volume to 0 for mute, restore to 1 for unmute
+        // Applies to Deployed Windows Only - set volume to 0 for mute, restore to 100 for unmute
         const targetVolume = payload.mute ? 0 : 100;
 
-        // 1. Mute/Unmute all Deployed Windows (PiP Players)
+        // Mute/Unmute all Deployed Windows (PiP Players)
         const allWindows = windowManager.getWindows();
         allWindows.forEach((w) => {
           // Update internal state
           windowManager.updateWindow(w.id, { volume: targetVolume });
           // Notify Receiver
           if (w.targetTabId) {
-            browser.tabs.sendMessage(w.targetTabId, {
-              type: 'UPDATE_PIP',
-              payload: { pipId: w.id, updates: { volume: targetVolume } },
-            });
+            browser.tabs
+              .sendMessage(w.targetTabId, {
+                type: 'UPDATE_PIP',
+                payload: { pipId: w.id, updates: { volume: targetVolume } },
+              })
+              .catch((e) => console.warn('[Party Stream] Failed to update PIP:', e));
           }
         });
-        break;
+        sendResponse({ success: true });
+        return true;
       }
 
       case 'SET_ALL_PENDING_MUTE': {
         const pendingMuted = payload.isMuted;
-        // 2. Mute/Unmute all Pending Tabs (Source Tabs)
+        // Mute/Unmute all Pending Tabs (Source Tabs)
         pendingCaptures.forEach((p) => {
           browser.tabs.update(p.sourceTabId, { muted: pendingMuted }).catch((err) => {
-            console.warn(`Failed to mute pending tab ${p.sourceTabId}`, err);
+            console.warn(`[Party Stream] Failed to mute pending tab ${p.sourceTabId}:`, err);
           });
         });
-        break;
+        sendResponse({ success: true });
+        return true;
       }
 
       // ===== WebRTC Signal Forwarding =====
@@ -305,12 +320,6 @@ export default defineBackground(() => {
         (async () => {
           try {
             const { scene } = payload as { scene: Scene };
-            console.log(
-              '[Party Stream] APPLY_SCENE received, scene:',
-              scene?.name,
-              'sourceStreams:',
-              scene?.sourceStreams?.length
-            );
             if (!scene || !scene.sourceStreams || scene.sourceStreams.length === 0) {
               console.error('[Party Stream] Invalid scene data:', JSON.stringify(scene));
               sendResponse({ success: false, error: 'Invalid scene data' });
@@ -335,22 +344,9 @@ export default defineBackground(() => {
 
             // 2. Prepare Source Tabs
             const sourceTabMap = new Map<string, number>(); // roomId -> tabId
-
-            console.log(
-              '[Party Stream] Preparing source tabs for',
-              scene.sourceStreams.length,
-              'streams'
-            );
             for (const stream of scene.sourceStreams) {
-              console.log(
-                '[Party Stream] Processing source stream:',
-                stream.streamerName,
-                'roomId:',
-                stream.roomId
-              );
               // Skip if same as target
               if (stream.roomUrl === scene.targetStream.roomUrl) {
-                console.log('[Party Stream] Source is same as target, reusing targetTabId');
                 sourceTabMap.set(stream.roomId, targetTabId);
                 continue;
               }
@@ -388,20 +384,14 @@ export default defineBackground(() => {
             // 4. Deploy each stream
             const results: { stream: string; success: boolean; error?: string }[] = [];
 
-            console.log(
-              '[Party Stream] Starting deployment loop for',
-              scene.sourceStreams.length,
-              'streams'
-            );
+            // ok
             for (const stream of scene.sourceStreams) {
-              console.log('[Party Stream] Deploying stream:', stream.streamerName);
               const sourceTabId = sourceTabMap.get(stream.roomId);
               if (!sourceTabId) {
                 console.error('[Party Stream] No tab found for roomId:', stream.roomId);
                 results.push({ stream: stream.streamerName, success: false, error: 'No tab' });
                 continue;
               }
-              console.log('[Party Stream] Using sourceTabId:', sourceTabId);
 
               try {
                 // Activate source tab briefly to ensure video is rendered
@@ -509,7 +499,7 @@ export default defineBackground(() => {
               }
             }
 
-            console.log('[Party Stream] Scene apply results:', results);
+            // ok
 
             // Switch back to target tab
             await browser.tabs.update(targetTabId, { active: true });
@@ -537,7 +527,6 @@ export default defineBackground(() => {
     for (const [existingId, existingCapture] of pendingCaptures) {
       if (existingCapture.sourceTabId === sourceTabId) {
         pendingCaptures.delete(existingId);
-        console.log('[Party Stream] Replacing existing pending capture from same tab:', existingId);
         break;
       }
     }
@@ -548,10 +537,6 @@ export default defineBackground(() => {
       .getWindows()
       .filter((w: PipWindow) => w.sourceTabId === sourceTabId);
     for (const existingWindow of existingWindows) {
-      console.log(
-        '[Party Stream] Closing existing deployed window from same tab:',
-        existingWindow.id
-      );
       handleClosePip(existingWindow.id);
     }
 
@@ -566,7 +551,7 @@ export default defineBackground(() => {
     };
 
     pendingCaptures.set(captureId, pendingCapture);
-    console.log('[Party Stream] Region saved, waiting for deployment:', pendingCapture);
+    // ok
   }
 
   async function handleDeployCapture(captureId: string, targetTabId?: number) {
@@ -631,7 +616,8 @@ export default defineBackground(() => {
       return { success: false, error: 'Failed to create window' };
     }
 
-    // Auto-mute source tab to prevent double audio (User will hear audio in PiP)
+    // Auto-mute source tab to prevent double audio (User will hear audio in PiP).
+    // Note: Huya refresh audio can break under browser-mute; refresh logic keeps old audio track to mitigate.
     browser.tabs.update(pending.sourceTabId, { muted: true }).catch((e) => {
       console.warn('[Party Stream] Failed to auto-mute source tab:', e);
     });
@@ -665,7 +651,6 @@ export default defineBackground(() => {
           captureId,
         },
       });
-      console.log('[Party Stream] Target page notified to receive:', pipWindow.id);
       return { success: true };
     } catch (error) {
       console.error('[Party Stream] Failed to send message, attempting injection:', error);
@@ -734,7 +719,7 @@ export default defineBackground(() => {
 
     windowManager.removeWindow(pipId);
 
-    // If this source tab has no other PiP windows, try to restore mute state
+    // If this source tab has no other PiP windows, restore mute state
     if (sourceTabId) {
       const remaining = windowManager.getWindows().filter((w) => w.sourceTabId === sourceTabId);
       if (remaining.length === 0) {
@@ -792,7 +777,6 @@ export default defineBackground(() => {
       };
 
       pendingCaptures.set(captureId, pendingCapture);
-      console.log('[Party Stream] Restored from window to pending:', pendingCapture);
 
       // Close the window after restoring to pending
       handleClosePip(pipId);

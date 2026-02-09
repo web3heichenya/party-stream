@@ -19,14 +19,27 @@ export default defineContentScript({
   allFrames: false, // Support iframe
 
   main() {
-    console.log('[Party Stream] Content script loaded');
+    // Keep logs quiet by default; warn/error are still surfaced.
     const pipContainers = new Map<string, HTMLElement>();
     const pipRegions = new Map<string, CaptureRegion>(); // Store latest crop region for each PiP
+    const pipVolumes = new Map<string, number>(); // Store latest volume (0-100) for each PiP
     const activeSenders = new Map<string, StreamSender>();
     const activeReceivers = new Map<string, StreamReceiver>();
 
     // Track muted state for each sender's track (captureId -> isMuted)
     const senderTrackMuted = new Map<string, boolean>();
+
+    function safeRuntimeSendMessage(message: unknown) {
+      try {
+        return browser.runtime.sendMessage(message).catch((e) => {
+          console.warn('[Party Stream] runtime.sendMessage failed:', e);
+          return undefined;
+        });
+      } catch (e) {
+        console.warn('[Party Stream] runtime.sendMessage threw (context invalidated?):', e);
+        return Promise.resolve(undefined);
+      }
+    }
 
     // ===== Fullscreen Change Handler (moved outside message listener) =====
     document.addEventListener('fullscreenchange', () => {
@@ -49,19 +62,22 @@ export default defineContentScript({
     // ===== Visibility Change Handler (auto-refresh muted tracks) =====
     document.addEventListener('visibilitychange', async () => {
       if (document.visibilityState === 'visible') {
-        console.log('[Party Stream] Tab became visible, checking tracks...');
-
         // Check all active senders for muted tracks
         for (const [captureId, isMuted] of senderTrackMuted.entries()) {
           if (isMuted) {
-            console.log('[Party Stream] Auto-refreshing muted track for:', captureId);
             await handleRefreshStream(captureId);
           }
         }
       }
     });
 
-    browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+    browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
+      // Verify message comes from this extension
+      if (sender.id !== browser.runtime.id) {
+        console.warn('[Party Stream] Ignoring message from unknown sender:', sender.id);
+        return;
+      }
+
       const { type, payload } = message;
 
       switch (type) {
@@ -126,9 +142,9 @@ export default defineContentScript({
           if (container) {
             const video = container.querySelector('video') as HTMLVideoElement;
             if (video) {
-              // Toggle: if volume is 0, set to 1; otherwise set to 0
+              // Toggle: if volume is 0, set to 100; otherwise set to 0 (0-100 integer range)
               const newVolume = video.volume === 0 || video.muted ? 100 : 0;
-              video.volume = newVolume;
+              video.volume = newVolume / 100; // Convert to 0-1 for HTMLVideoElement
               video.muted = newVolume === 0;
               updatePipOverlay(container, { volume: newVolume });
             }
@@ -144,9 +160,10 @@ export default defineContentScript({
 
           const video = container.querySelector('video') as HTMLVideoElement;
 
-          // Handle volume state
+          // Handle volume state (0-100 integer range)
           if (updates.volume !== undefined && video) {
-            video.volume = updates.volume;
+            pipVolumes.set(pipId, updates.volume);
+            video.volume = updates.volume / 100; // Convert to 0-1 for HTMLVideoElement
             video.muted = updates.volume === 0;
             updatePipOverlay(container, { volume: updates.volume });
           }
@@ -174,7 +191,7 @@ export default defineContentScript({
           // Store latest region to pipRegions
           if (updates.region) {
             pipRegions.set(pipId, updates.region);
-            console.log('[Party Stream] Region updated for', pipId, updates.region);
+            // ok
           }
           const container = pipContainers.get(pipId);
           if (container && updates.region) {
@@ -233,15 +250,7 @@ export default defineContentScript({
       video.style.setProperty('max-width', 'none', 'important');
       video.style.setProperty('max-height', 'none', 'important');
 
-      console.log('[Party Stream] Cropping applied (CSS):', {
-        streamSize: `${video.videoWidth}x${video.videoHeight}`,
-        normalizedRegion: region,
-        css: {
-          width: `${widthPct.toFixed(2)}%`,
-          height: `${heightPct.toFixed(2)}%`,
-          transform: video.style.transform,
-        },
-      });
+      // Intentionally no logging here (called frequently and can spam consoles).
     }
 
     // ===== Helper: Compute Video Content Rect (Handle object-fit: contain black bars) =====
@@ -311,8 +320,6 @@ export default defineContentScript({
       region: CaptureRegion;
       pipId: string;
     }) {
-      console.log('[Party Stream] Received stream request', payload);
-
       // Wait for video element with retry
       let videoEl: HTMLVideoElement | HTMLCanvasElement | null = null;
       const maxRetries = 10;
@@ -321,7 +328,6 @@ export default defineContentScript({
       for (let i = 0; i < maxRetries; i++) {
         videoEl = findMainVideoElement();
         if (videoEl) break;
-        console.log(`[Party Stream] Video element not found, retrying (${i + 1}/${maxRetries})...`);
         await new Promise((r) => setTimeout(r, retryDelay));
       }
 
@@ -329,8 +335,6 @@ export default defineContentScript({
         console.error('[Party Stream] Video element not found after retries');
         return;
       }
-
-      console.log('[Party Stream] Found video element:', videoEl);
 
       // Ensure video is playing before capture (prevents track muted in background tab)
       if (videoEl instanceof HTMLVideoElement && videoEl.paused) {
@@ -345,8 +349,6 @@ export default defineContentScript({
         if (videoWidth && videoHeight) {
           let normalizedRegion: CaptureRegion;
 
-          console.log('[Party Stream] Incoming region:', payload.region);
-
           // Check if region is already normalized (all values between 0-1)
           // This happens when restoring from scene or unpinned window
           // A region is considered normalized if width and height are <= 1
@@ -356,8 +358,6 @@ export default defineContentScript({
             payload.region.width <= 1 &&
             payload.region.height > 0 &&
             payload.region.height <= 1;
-
-          console.log('[Party Stream] isAlreadyNormalized:', isAlreadyNormalized);
 
           if (isAlreadyNormalized) {
             // Region is already normalized (from restored capture), use as-is
@@ -385,7 +385,7 @@ export default defineContentScript({
           }
 
           // Send normalized coordinates to Receiver
-          browser.runtime.sendMessage({
+          void safeRuntimeSendMessage({
             type: 'UPDATE_PIP_STATE',
             payload: {
               pipId: payload.pipId,
@@ -408,12 +408,10 @@ export default defineContentScript({
         senderTrackMuted.set(payload.captureId, videoTrack.muted);
 
         videoTrack.onmute = () => {
-          console.log('[Party Stream] Track muted (no data):', payload.captureId);
           senderTrackMuted.set(payload.captureId, true);
         };
 
         videoTrack.onunmute = () => {
-          console.log('[Party Stream] Track unmuted (data flowing):', payload.captureId);
           senderTrackMuted.set(payload.captureId, false);
         };
       }
@@ -427,11 +425,18 @@ export default defineContentScript({
     // ===== Refresh Stream (Source Side) =====
 
     async function handleRefreshStream(captureId: string) {
-      console.log('[Party Stream] Refreshing stream:', captureId);
-
       const sender = activeSenders.get(captureId);
       if (!sender) {
         console.warn('[Party Stream] No active sender for captureId:', captureId);
+        return;
+      }
+
+      const platform = getStreamerInfo().platform;
+      if (platform === 'huya') {
+        // Huya: calling video.captureStream() again is what breaks the existing audio capture pipeline.
+        // Refresh by renegotiating WebRTC using the existing local tracks (no re-capture).
+        const ok = await sender.restartPeerConnection();
+        if (!ok) console.warn('[Party Stream] Huya refresh: restartPeerConnection failed');
         return;
       }
 
@@ -442,23 +447,54 @@ export default defineContentScript({
         return;
       }
 
+      // Ensure the element is in an audible state while capturing. Even if the tab is browser-muted,
+      // some sites behave differently based on element-level settings.
+      let prevMuted: boolean | null = null;
+      let prevVolume: number | null = null;
+      if (videoEl instanceof HTMLVideoElement) {
+        prevMuted = videoEl.muted;
+        prevVolume = videoEl.volume;
+        videoEl.muted = false;
+        videoEl.volume = 1;
+      }
+
       // Ensure video is playing
       if (videoEl instanceof HTMLVideoElement && videoEl.paused) {
         await videoEl.play().catch(() => {});
       }
 
-      // Re-capture the stream
-      const newStream = captureVideoStream(videoEl);
-      if (!newStream) {
+      // Re-capture the stream for non-Huya platforms.
+      const capturedStream = captureVideoStream(videoEl);
+      if (!capturedStream) {
         console.error('[Party Stream] Failed to capture video stream during refresh');
         return;
       }
 
+      if (videoEl instanceof HTMLVideoElement && prevMuted !== null && prevVolume !== null) {
+        videoEl.muted = prevMuted;
+        videoEl.volume = prevVolume;
+      }
+
       // Replace the track
-      const success = await sender.replaceTrack(newStream);
-      if (success) {
-        console.log('[Party Stream] Stream refreshed successfully');
-      } else {
+      // Huya: replacing audio on refresh tends to produce a "live" but silent audio track.
+      // Also, stopping the old capture tracks can inadvertently kill the working audio pipeline.
+      // So we refresh video only and keep old tracks alive.
+      const newVideoTrack = capturedStream.getVideoTracks()[0];
+      if (newVideoTrack) {
+        senderTrackMuted.set(captureId, newVideoTrack.muted);
+        newVideoTrack.onmute = () => {
+          senderTrackMuted.set(captureId, true);
+        };
+        newVideoTrack.onunmute = () => {
+          senderTrackMuted.set(captureId, false);
+        };
+      }
+
+      const success = await sender.replaceTrack(capturedStream, {
+        replaceAudio: false,
+        stopOldTracks: true,
+      });
+      if (!success) {
         console.error('[Party Stream] Failed to replace track');
       }
     }
@@ -466,36 +502,39 @@ export default defineContentScript({
     // ===== Receiver =====
 
     function handlePrepareReceiver(payload: { window: PipWindow; captureId: string }) {
-      console.log('[Party Stream] Preparing to receive stream', payload);
-
       const pipWindow = payload.window;
       const streamId = payload.captureId;
+      pipVolumes.set(pipWindow.id, pipWindow.volume ?? 0);
 
       const container = createPipOverlay({
         window: pipWindow,
         onClose: (id) => {
-          browser.runtime.sendMessage({ type: 'CLOSE_PIP', payload: { pipId: id } });
           handleClosePip(id);
+          void safeRuntimeSendMessage({ type: 'CLOSE_PIP', payload: { pipId: id } });
         },
         onVolumeChange: (id, volume) => {
-          browser.runtime.sendMessage({ type: 'UPDATE_VOLUME', payload: { pipId: id, volume } });
+          pipVolumes.set(id, volume);
+          void safeRuntimeSendMessage({ type: 'UPDATE_VOLUME', payload: { pipId: id, volume } });
           const cont = pipContainers.get(id);
           if (cont) {
             const vid = cont.querySelector('video');
-            if (vid) vid.volume = volume;
+            if (vid) {
+              (vid as HTMLVideoElement).volume = volume / 100; // Convert 0-100 to 0-1
+              (vid as HTMLVideoElement).muted = volume === 0;
+            }
           }
         },
         onRefresh: (id) => {
-          browser.runtime.sendMessage({ type: 'REFRESH_STREAM', payload: { pipId: id } });
+          void safeRuntimeSendMessage({ type: 'REFRESH_STREAM', payload: { pipId: id } });
         },
         onPositionChange: (id, position) => {
-          browser.runtime.sendMessage({
+          void safeRuntimeSendMessage({
             type: 'UPDATE_WINDOW_POSITION',
             payload: { pipId: id, position },
           });
         },
         onSizeChange: (id, size) => {
-          browser.runtime.sendMessage({
+          void safeRuntimeSendMessage({
             type: 'UPDATE_WINDOW_SIZE',
             payload: { pipId: id, size },
           });
@@ -518,8 +557,20 @@ export default defineContentScript({
         const placeholder = container.querySelector('.ps-pip-placeholder') as HTMLElement;
 
         if (video) {
+          // Preserve the current effective volume across refresh renegotiations.
+          // (After refresh, ontrack fires again and we must NOT reset to the initial pipWindow.volume snapshot.)
+          const hadStream = Boolean(video.srcObject);
+          const prevVol01 = video.volume;
+          const prevMuted = video.muted;
+
           video.srcObject = stream;
-          video.muted = true;
+          const targetVol = hadStream
+            ? Math.round(prevVol01 * 100)
+            : (pipVolumes.get(pipWindow.id) ?? pipWindow.volume ?? 0);
+          pipVolumes.set(pipWindow.id, targetVol);
+          video.volume = targetVol / 100;
+          // If we had a previous stream, keep muted state; otherwise derive from volume.
+          video.muted = hadStream ? prevMuted : targetVol === 0;
           video.autoplay = true;
           video.playsInline = true;
 
@@ -531,23 +582,15 @@ export default defineContentScript({
           video.style.setProperty('height', '', 'important');
           video.style.setProperty('object-fit', '', 'important');
 
-          video.addEventListener('loadedmetadata', () => {
-            console.log('[Party Stream] Video metadata loaded, videoWidth:', video.videoWidth);
+          video.onloadedmetadata = () => {
             // Use latest region (if PIP_UPDATED received)
             const latestRegion = pipRegions.get(pipWindow.id);
             if (latestRegion) {
-              console.log('[Party Stream] Using corrected region:', latestRegion);
               applyVideoCropping(video, container, latestRegion);
-            } else {
-              // Corrected region not received yet, wait for PIP_UPDATED
-              console.log('[Party Stream] Waiting for corrected region...');
             }
-          });
+          };
 
-          video
-            .play()
-            .then(() => console.log('[Party Stream] Auto-play successful'))
-            .catch((e) => console.warn('[Party Stream] Auto-play failed:', e));
+          video.play().catch((e) => console.warn('[Party Stream] Auto-play failed:', e));
         }
       };
 
@@ -561,6 +604,7 @@ export default defineContentScript({
       if (container) {
         destroyPipOverlay(container);
         pipContainers.delete(pipId);
+        pipVolumes.delete(pipId);
       }
     }
 
@@ -574,7 +618,7 @@ export default defineContentScript({
         i18n: { hintText },
       });
       if (result) {
-        browser.runtime.sendMessage({
+        void safeRuntimeSendMessage({
           type: 'REGION_SELECTED',
           payload: result,
         });
@@ -582,7 +626,8 @@ export default defineContentScript({
       }
     }
 
-    function showToast(message: string, _type: 'info' | 'success' | 'error') {
+    // Show toast notification
+    function showToast(message: string) {
       const toast = document.createElement('div');
       toast.textContent = message;
       toast.style.cssText = `position: fixed; top: 20px; left: 50%; transform: translateX(-50%); padding: 10px 20px; background: rgba(0,0,0,0.75); color: white; border-radius: 20px; z-index: 2147483647; font-size: 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.2); backdrop-filter: none; pointer-events: none;`;
@@ -590,7 +635,7 @@ export default defineContentScript({
       setTimeout(() => toast.remove(), 3000);
     }
     function showSuccess(msg: string) {
-      showToast(msg, 'success');
+      showToast(msg);
     }
   },
 });

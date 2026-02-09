@@ -5,7 +5,7 @@ export class BilibiliStrategy implements VideoCaptureStrategy {
   platformId = 'bilibili' as const;
 
   findVideoElement(): HTMLVideoElement | HTMLCanvasElement | null {
-    console.log('[BilibiliStrategy] Starting to search for video source...');
+    // keep quiet by default
 
     // Bilibili is usually in the main document or Shadow DOM
     const videos = querySelectorAllDeep('video') as HTMLVideoElement[];
@@ -33,7 +33,7 @@ export class BilibiliStrategy implements VideoCaptureStrategy {
         return rectB.width * rectB.height - rectA.width * rectA.height;
       });
 
-      console.log('[BilibiliStrategy] Selected Video:', validVideos[0]);
+      // ok
       return validVideos[0];
     }
 

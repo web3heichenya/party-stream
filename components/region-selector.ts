@@ -37,7 +37,7 @@ export function createRegionSelector(
     if (videoEl) {
       // Compute actual video content area (handles object-fit: contain black bars)
       videoBounds = computeVideoContentRect(videoEl);
-      console.log('[Region Selector] Video bounds detected:', videoBounds);
+      // Intentionally quiet by default; this can spam when users reselect regions.
     } else {
       console.warn('[Region Selector] No video element found, selection unrestricted');
     }

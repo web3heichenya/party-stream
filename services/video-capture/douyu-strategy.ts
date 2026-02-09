@@ -5,7 +5,7 @@ export class DouyuStrategy implements VideoCaptureStrategy {
   platformId = 'douyu' as const;
 
   findVideoElement(): HTMLVideoElement | HTMLCanvasElement | null {
-    console.log('[DouyuStrategy] Starting to search for video source...');
+    // keep quiet by default
 
     const videos = querySelectorAllDeep('video') as HTMLVideoElement[];
 
@@ -23,7 +23,7 @@ export class DouyuStrategy implements VideoCaptureStrategy {
         const rectB = b.getBoundingClientRect();
         return rectB.width * rectB.height - rectA.width * rectA.height;
       });
-      console.log('[DouyuStrategy] Selected Video:', validVideos[0]);
+      // ok
       return validVideos[0];
     }
 

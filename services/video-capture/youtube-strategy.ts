@@ -5,12 +5,12 @@ export class YouTubeStrategy implements VideoCaptureStrategy {
   platformId = 'youtube' as const;
 
   findVideoElement(): HTMLVideoElement | HTMLCanvasElement | null {
-    console.log('[YouTubeStrategy] Starting to search for video source...');
+    // keep quiet by default
 
     // Primary: Look for YouTube's main video element
     const mainVideo = document.querySelector('video.html5-main-video') as HTMLVideoElement;
     if (mainVideo && this.isValidVideo(mainVideo)) {
-      console.log('[YouTubeStrategy] Found main video:', mainVideo);
+      // ok
       return mainVideo;
     }
 
@@ -36,7 +36,7 @@ export class YouTubeStrategy implements VideoCaptureStrategy {
 
         return scoreB - scoreA;
       });
-      console.log('[YouTubeStrategy] Selected Video:', sorted[0]);
+      // ok
       return sorted[0];
     }
 

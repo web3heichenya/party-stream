@@ -5,7 +5,7 @@ export class DouyinStrategy implements VideoCaptureStrategy {
   platformId = 'douyin' as const;
 
   findVideoElement(): HTMLVideoElement | HTMLCanvasElement | null {
-    console.log('[DouyinStrategy] Starting to search for video source...');
+    // keep quiet by default
 
     // Douyin usually uses standard video tags
     const videos = querySelectorAllDeep('video') as HTMLVideoElement[];
@@ -29,7 +29,7 @@ export class DouyinStrategy implements VideoCaptureStrategy {
         const rectB = b.getBoundingClientRect();
         return rectB.width * rectB.height - rectA.width * rectA.height;
       });
-      console.log('[DouyinStrategy] Selected Video:', sorted[0]);
+      // ok
       return sorted[0];
     }
 

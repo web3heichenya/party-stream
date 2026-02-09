@@ -10,7 +10,6 @@ import { VideoCaptureStrategyFactory } from '@/services/video-capture/factory';
  */
 export function findMainVideoElement(): HTMLVideoElement | HTMLCanvasElement | null {
   const strategy = VideoCaptureStrategyFactory.getStrategy(window.location.href);
-  console.log(`[DOM Capture] Using strategy: ${strategy.platformId}`);
   return strategy.findVideoElement();
 }
 
@@ -47,14 +46,10 @@ export function captureVideoStream(
       // Check if stream is active
       const track = stream.getVideoTracks()[0];
       if (track) {
-        console.log(
-          `[DOM Capture] Stream capture successful: enabled=${track.enabled}, readyState=${track.readyState}, label=${track.label}`
-        );
-
         // Monitor track state
         track.onended = () => console.warn('[DOM Capture] Track ended unexpectedly');
         track.onmute = () => console.warn('[DOM Capture] Track muted (no data)');
-        track.onunmute = () => console.log('[DOM Capture] Track unmuted (data flowing)');
+        // track.onunmute is noisy and not actionable for end users
       } else {
         console.warn('[DOM Capture] Stream captured but empty (no track)');
       }

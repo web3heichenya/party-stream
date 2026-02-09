@@ -27,14 +27,28 @@ export class StreamSender {
   private streamId: string;
   private targetTabId: number;
   private localStream: MediaStream | null = null;
+  private pendingCandidates: RTCIceCandidateInit[] = [];
+  private remoteDescriptionSet = false;
 
   constructor(streamId: string, targetTabId: number) {
     this.streamId = streamId;
     this.targetTabId = targetTabId;
   }
 
-  async start(stream: MediaStream) {
-    this.localStream = stream;
+  private closePeerConnection() {
+    if (this.pc) {
+      try {
+        this.pc.close();
+      } catch {
+        // ignore
+      }
+      this.pc = null;
+    }
+    this.pendingCandidates = [];
+    this.remoteDescriptionSet = false;
+  }
+
+  private async initPeerConnectionWithStream(stream: MediaStream) {
     this.pc = new RTCPeerConnection(CONFIG);
 
     // Add tracks
@@ -59,7 +73,7 @@ export class StreamSender {
           console.warn('[WebrtcStreamer] Failed to load bitrate settings, using default.', e);
         }
 
-        console.log(`[WebrtcStreamer] Applying Max Bitrate: ${maxBitrate / 1_000_000} Mbps`);
+        // Keep quiet by default; bitrate changes are not actionable for end users.
 
         // Set max bitrate
         params.encodings[0].maxBitrate = maxBitrate;
@@ -82,6 +96,11 @@ export class StreamSender {
         });
       }
     };
+  }
+
+  async start(stream: MediaStream) {
+    this.localStream = stream;
+    await this.initPeerConnectionWithStream(stream);
 
     // Create Offer
     const offer = await this.pc.createOffer();
@@ -93,15 +112,63 @@ export class StreamSender {
     });
   }
 
-  async handleAnswer(sdp: RTCSessionDescriptionInit) {
-    if (this.pc) {
-      await this.pc.setRemoteDescription(new RTCSessionDescription(sdp));
+  /**
+   * Refresh without re-capturing tracks: rebuild the PeerConnection and renegotiate
+   * using the existing localStream tracks. This avoids calling video.captureStream() again.
+   */
+  async restartPeerConnection(): Promise<boolean> {
+    if (!this.localStream) {
+      console.warn('[WebrtcStreamer] No local stream to restart peer connection');
+      return false;
+    }
+    this.closePeerConnection();
+    await this.initPeerConnectionWithStream(this.localStream);
+
+    try {
+      const offer = await this.pc!.createOffer();
+      await this.pc!.setLocalDescription(offer);
+      this.sendSignal('SIGNAL_OFFER', { sdp: offer });
+      return true;
+    } catch (e) {
+      console.warn('[WebrtcStreamer] Failed to restart peer connection:', e);
+      return false;
     }
   }
 
-  async handleCandidate(candidate: RTCIceCandidateInit) {
+  async handleAnswer(sdp: RTCSessionDescriptionInit) {
     if (this.pc) {
+      await this.pc.setRemoteDescription(new RTCSessionDescription(sdp));
+      this.remoteDescriptionSet = true;
+      // Process any pending candidates
+      await this.processPendingCandidates();
+    }
+  }
+
+  private async processPendingCandidates() {
+    if (!this.pc) return;
+    for (const candidate of this.pendingCandidates) {
+      try {
+        await this.pc.addIceCandidate(new RTCIceCandidate(candidate));
+      } catch (e) {
+        console.warn('[WebrtcStreamer] Failed to add pending ICE candidate:', e);
+      }
+    }
+    this.pendingCandidates = [];
+  }
+
+  async handleCandidate(candidate: RTCIceCandidateInit) {
+    if (!this.pc) return;
+
+    // Queue candidates if remote description is not yet set
+    if (!this.remoteDescriptionSet) {
+      this.pendingCandidates.push(candidate);
+      return;
+    }
+
+    try {
       await this.pc.addIceCandidate(new RTCIceCandidate(candidate));
+    } catch (e) {
+      console.warn('[WebrtcStreamer] Failed to add ICE candidate:', e);
     }
   }
 
@@ -117,42 +184,128 @@ export class StreamSender {
         streamId: this.streamId,
       },
     };
-    browser.runtime.sendMessage(message);
+    try {
+      void browser.runtime.sendMessage(message).catch((e) => {
+        console.warn('[WebrtcStreamer] Failed to send signal:', type, e);
+      });
+    } catch (e) {
+      console.warn('[WebrtcStreamer] Failed to send signal (context invalidated?):', type, e);
+    }
   }
 
   /**
-   * Replace the video track without rebuilding the WebRTC connection
+   * Replace both video and audio tracks without rebuilding the WebRTC connection
    */
-  async replaceTrack(newStream: MediaStream): Promise<boolean> {
+  async replaceTrack(
+    newStream: MediaStream,
+    opts?: { replaceAudio?: boolean; stopOldTracks?: boolean }
+  ): Promise<boolean> {
     if (!this.pc) {
       console.warn('[WebrtcStreamer] No peer connection to replace track');
       return false;
     }
 
-    const newTrack = newStream.getVideoTracks()[0];
-    if (!newTrack) {
+    const newVideoTrack = newStream.getVideoTracks()[0];
+    const newAudioTrack = newStream.getAudioTracks()[0];
+    const replaceAudio = opts?.replaceAudio ?? true;
+    const stopOldTracks = opts?.stopOldTracks ?? true;
+
+    // Intentionally quiet: this is called frequently on refresh and shouldn't spam user consoles.
+
+    if (!newVideoTrack) {
       console.warn('[WebrtcStreamer] No video track in new stream');
       return false;
     }
 
-    const sender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
-    if (!sender) {
-      console.warn('[WebrtcStreamer] No video sender found');
-      return false;
-    }
-
     try {
-      await sender.replaceTrack(newTrack);
+      const videoSender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
+      const audioSender = this.pc.getSenders().find((s) => s.track?.kind === 'audio');
+
+      const oldVideoTrack = videoSender?.track ?? null;
+      const oldAudioTrack = audioSender?.track ?? null;
+
+      // Replace video track
+      if (videoSender) {
+        await videoSender.replaceTrack(newVideoTrack);
+        // ok
+      } else {
+        console.warn('[WebrtcStreamer] No video sender found');
+      }
+
+      // Replace audio track (optional). Some sites return a "live" audio track that is actually silent
+      // when the source tab is muted/backgrounded, so allow callers to skip audio replacement.
+      if (replaceAudio) {
+        if (newAudioTrack) {
+          if (audioSender) {
+            await audioSender.replaceTrack(newAudioTrack);
+            // ok
+          } else {
+            console.warn('[WebrtcStreamer] No audio sender found, audio may not work');
+          }
+        } else {
+          // Important: Some platforms/browsers occasionally return a stream without audio on recapture.
+          // In that case, keep the old audio track instead of stopping it (otherwise audio will go silent).
+          console.warn(
+            '[WebrtcStreamer] New stream has no audio track; keeping existing audio track'
+          );
+        }
+      } else {
+        // ok
+        // Important: do NOT stop() the newly captured audio track here.
+        // In Chrome, multiple captureStream() calls from the same media element can share an
+        // underlying capture pipeline; stopping the "unused" audio track may silence the
+        // previously-working audio track that we're intentionally keeping.
+      }
+
       // Update local stream reference
       if (this.localStream) {
-        const oldTrack = this.localStream.getVideoTracks()[0];
-        if (oldTrack) {
-          this.localStream.removeTrack(oldTrack);
-          oldTrack.stop();
+        // Only stop/remove tracks that we actually replaced.
+        // If the new stream doesn't have audio, do NOT stop the old audio track.
+        if (stopOldTracks && oldVideoTrack && oldVideoTrack !== newVideoTrack) {
+          try {
+            this.localStream.removeTrack(oldVideoTrack);
+          } catch {
+            // ignore
+          }
+          try {
+            oldVideoTrack.stop();
+          } catch {
+            // ignore
+          }
         }
-        this.localStream.addTrack(newTrack);
+
+        if (
+          stopOldTracks &&
+          replaceAudio &&
+          newAudioTrack &&
+          oldAudioTrack &&
+          oldAudioTrack !== newAudioTrack
+        ) {
+          try {
+            this.localStream.removeTrack(oldAudioTrack);
+          } catch {
+            // ignore
+          }
+          try {
+            oldAudioTrack.stop();
+          } catch {
+            // ignore
+          }
+        }
+
+        // Ensure localStream contains the active tracks
+        if (!this.localStream.getVideoTracks().includes(newVideoTrack)) {
+          this.localStream.addTrack(newVideoTrack);
+        }
+        if (
+          replaceAudio &&
+          newAudioTrack &&
+          !this.localStream.getAudioTracks().includes(newAudioTrack)
+        ) {
+          this.localStream.addTrack(newAudioTrack);
+        }
       }
-      console.log('[WebrtcStreamer] Track replaced successfully');
+
       return true;
     } catch (e) {
       console.error('[WebrtcStreamer] Failed to replace track:', e);
@@ -161,11 +314,20 @@ export class StreamSender {
   }
 
   stop() {
-    this.localStream = null;
-    if (this.pc) {
-      this.pc.close();
-      this.pc = null;
+    if (this.localStream) {
+      // Stop tracks to release capture resources (especially important if refresh skipped stopping old tracks).
+      const tracks = this.localStream.getTracks();
+      const uniq = new Set(tracks);
+      uniq.forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // ignore
+        }
+      });
     }
+    this.localStream = null;
+    this.closePeerConnection();
   }
 }
 
@@ -176,6 +338,8 @@ export class StreamReceiver {
   private pc: RTCPeerConnection | null = null;
   private streamId: string;
   private sourceTabId: number;
+  private pendingCandidates: RTCIceCandidateInit[] = [];
+  private remoteDescriptionSet = false;
   public onTrack: ((stream: MediaStream) => void) | null = null;
 
   constructor(streamId: string, sourceTabId: number) {
@@ -184,6 +348,18 @@ export class StreamReceiver {
   }
 
   async handleOffer(sdp: RTCSessionDescriptionInit) {
+    // Allow renegotiation: close any prior connection for this receiver.
+    if (this.pc) {
+      try {
+        this.pc.close();
+      } catch {
+        // ignore
+      }
+      this.pc = null;
+    }
+    this.pendingCandidates = [];
+    this.remoteDescriptionSet = false;
+
     this.pc = new RTCPeerConnection(CONFIG);
 
     this.pc.ontrack = (event) => {
@@ -201,6 +377,10 @@ export class StreamReceiver {
     };
 
     await this.pc.setRemoteDescription(new RTCSessionDescription(sdp));
+    this.remoteDescriptionSet = true;
+    // Process any pending candidates
+    await this.processPendingCandidates();
+
     const answer = await this.pc.createAnswer();
     await this.pc.setLocalDescription(answer);
 
@@ -209,9 +389,31 @@ export class StreamReceiver {
     });
   }
 
+  private async processPendingCandidates() {
+    if (!this.pc) return;
+    for (const candidate of this.pendingCandidates) {
+      try {
+        await this.pc.addIceCandidate(new RTCIceCandidate(candidate));
+      } catch (e) {
+        console.warn('[WebrtcStreamer] Failed to add pending ICE candidate:', e);
+      }
+    }
+    this.pendingCandidates = [];
+  }
+
   async handleCandidate(candidate: RTCIceCandidateInit) {
-    if (this.pc) {
+    if (!this.pc) return;
+
+    // Queue candidates if remote description is not yet set
+    if (!this.remoteDescriptionSet) {
+      this.pendingCandidates.push(candidate);
+      return;
+    }
+
+    try {
       await this.pc.addIceCandidate(new RTCIceCandidate(candidate));
+    } catch (e) {
+      console.warn('[WebrtcStreamer] Failed to add ICE candidate:', e);
     }
   }
 
@@ -227,7 +429,13 @@ export class StreamReceiver {
         streamId: this.streamId,
       },
     };
-    browser.runtime.sendMessage(message);
+    try {
+      void browser.runtime.sendMessage(message).catch((e) => {
+        console.warn('[WebrtcStreamer] Failed to send signal:', type, e);
+      });
+    } catch (e) {
+      console.warn('[WebrtcStreamer] Failed to send signal (context invalidated?):', type, e);
+    }
   }
 
   stop() {

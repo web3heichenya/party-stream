@@ -80,6 +80,13 @@ export function usePartyStream() {
 
   // Initialization
   async function init() {
+    // Reset state to prevent residue from previous popup sessions
+    isLoading.value = true;
+    platformStatus.value = { isActive: false, textKey: 'app.status.connecting' };
+    pendingCaptures.value = [];
+    deployedWindows.value = [];
+    currentTabId.value = null;
+
     try {
       const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
       if (tab?.id) {

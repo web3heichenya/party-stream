@@ -5,7 +5,7 @@ export class TiktokStrategy implements VideoCaptureStrategy {
   platformId = 'tiktok' as const;
 
   findVideoElement(): HTMLVideoElement | HTMLCanvasElement | null {
-    console.log('[TiktokStrategy] Starting to search for video source...');
+    // keep quiet by default
 
     // TikTok often uses xgplayer
     const videos = querySelectorAllDeep('video') as HTMLVideoElement[];
@@ -38,7 +38,7 @@ export class TiktokStrategy implements VideoCaptureStrategy {
 
         return scoreB - scoreA;
       });
-      console.log('[TiktokStrategy] Selected Video:', sorted[0]);
+      // ok
       return sorted[0];
     }
 

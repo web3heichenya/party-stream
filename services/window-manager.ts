@@ -4,12 +4,10 @@
  */
 
 import type { PipWindow, CaptureRegion, LayoutTemplate } from '@/types';
+import { PIP_WINDOW, GRID_LAYOUT } from '@/lib/constants';
 
 // Re-export types for backward compatibility
 export type { PipWindow, CaptureRegion, LayoutTemplate };
-
-// Max Windows
-const MAX_WINDOWS = 10;
 
 /**
  * Window Manager Class
@@ -50,7 +48,7 @@ class WindowManager {
    * Check if new window can be added
    */
   canAddWindow(): boolean {
-    return this.windows.size < MAX_WINDOWS;
+    return this.windows.size < PIP_WINDOW.MAX_WINDOWS;
   }
 
   /**
@@ -58,7 +56,7 @@ class WindowManager {
    */
   addWindow(window: Omit<PipWindow, 'id' | 'createdAt'>): PipWindow | null {
     if (!this.canAddWindow()) {
-      console.warn(`[WindowManager] Max windows reached (${MAX_WINDOWS})`);
+      console.warn(`[WindowManager] Max windows reached (${PIP_WINDOW.MAX_WINDOWS})`);
       return null;
     }
 
@@ -168,20 +166,19 @@ class WindowManager {
     viewport: { width: number; height: number },
     windowSize: { width: number; height: number }
   ): { x: number; y: number } {
-    const gap = 20; // Gap between windows
-    const margin = 50; // Initial margin from top-left
+    const { GAP, MARGIN } = GRID_LAYOUT;
 
     // Calculate how many columns can fit in the viewport width
     // ensuring we have at least 1 column
-    const availableWidth = viewport.width - margin * 2;
-    const columns = Math.max(1, Math.floor(availableWidth / (windowSize.width + gap)));
+    const availableWidth = viewport.width - MARGIN * 2;
+    const columns = Math.max(1, Math.floor(availableWidth / (windowSize.width + GAP)));
 
     // Calculate row and column index
     const colIndex = index % columns;
     const rowIndex = Math.floor(index / columns);
 
-    const x = margin + colIndex * (windowSize.width + gap);
-    const y = margin + rowIndex * (windowSize.height + gap);
+    const x = MARGIN + colIndex * (windowSize.width + GAP);
+    const y = MARGIN + rowIndex * (windowSize.height + GAP);
 
     return { x, y };
   }

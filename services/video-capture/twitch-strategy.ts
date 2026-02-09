@@ -5,7 +5,7 @@ export class TwitchStrategy implements VideoCaptureStrategy {
   platformId = 'twitch' as const;
 
   findVideoElement(): HTMLVideoElement | HTMLCanvasElement | null {
-    console.log('[TwitchStrategy] Starting to search for video source...');
+    // keep quiet by default
 
     const videos = querySelectorAllDeep('video') as HTMLVideoElement[];
 
@@ -37,7 +37,7 @@ export class TwitchStrategy implements VideoCaptureStrategy {
 
         return scoreB - scoreA;
       });
-      console.log('[TwitchStrategy] Selected Video:', sorted[0]);
+      // ok
       return sorted[0];
     }
 

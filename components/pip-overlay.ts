@@ -8,6 +8,14 @@ import type { Component } from 'vue';
 import { Volume2, VolumeX, Volume1, X, RefreshCw } from 'lucide-vue-next';
 import type { PipWindow } from '@/types';
 import { getPlatformIcon } from '@/lib/utils';
+import { PIP_WINDOW } from '@/lib/constants';
+import {
+  escapeHtml,
+  getVideoElement,
+  getElement,
+  getInputElement,
+  getButtonElement,
+} from '@/lib/dom-utils';
 
 // Helper to render Vue icon component to SVG string
 function getIconHtml(icon: Component, className: string = 'w-4 h-4') {
@@ -30,6 +38,9 @@ const ICONS = {
   close: getIconHtml(X),
   refresh: getIconHtml(RefreshCw),
 };
+
+// Cleanup registry to track event listeners for each container
+const cleanupRegistry = new WeakMap<HTMLElement, (() => void)[]>();
 
 interface PipOverlayOptions {
   window: PipWindow;
@@ -55,7 +66,8 @@ export function createPipOverlay(options: PipOverlayOptions): HTMLElement {
     onSizeChange,
   } = options;
   const { id, streamerInfo, position, size, volume = 0 } = pipWindow;
-  const isMuted = volume === 0; // Derive muted state from volume
+  const isMuted = volume === 0; // Derive muted state from volume (0-100 range)
+
   const platformIconUrl = getPlatformIcon(streamerInfo.platform);
 
   // Create container
@@ -86,22 +98,22 @@ export function createPipOverlay(options: PipOverlayOptions): HTMLElement {
     <!-- Controls: Top Bar -->
     <div class="ps-pip-controls">
       <div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1;">
-        ${platformIconUrl ? `<img src="${platformIconUrl}" style="width:16px;height:16px;border-radius:2px;object-fit:cover;" alt="${streamerInfo.platformLabel}" />` : `<span style="padding:2px 6px;background:var(--ps-primary);color:var(--ps-primary-foreground);font-size:10px;font-weight:500;border-radius:4px;white-space:nowrap;">${streamerInfo.platformLabel}</span>`}
-        <span style="font-size:12px;color:white;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${streamerInfo.streamerName}</span>
+        ${platformIconUrl ? `<img src="${platformIconUrl}" style="width:16px;height:16px;border-radius:2px;object-fit:cover;" alt="${escapeHtml(streamerInfo.platformLabel)}" />` : `<span style="padding:2px 6px;background:var(--ps-primary);color:var(--ps-primary-foreground);font-size:10px;font-weight:500;border-radius:4px;white-space:nowrap;">${escapeHtml(streamerInfo.platformLabel)}</span>`}
+        <span style="font-size:12px;color:white;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(streamerInfo.streamerName)}</span>
       </div>
       <div class="ps-pip-buttons">
         <div class="ps-pip-volume-container">
-          <button class="ps-pip-btn--volume" title="音量">
-            ${isMuted ? ICONS.muted : volume < 0.5 ? ICONS.volumeLow : ICONS.volumeHigh}
+          <button class="ps-pip-btn--volume" title="Volume">
+            ${isMuted ? ICONS.muted : volume < 50 ? ICONS.volumeLow : ICONS.volumeHigh}
           </button>
           <div class="ps-pip-volume-slider-wrapper">
-            <input type="range" class="ps-pip-volume-slider" min="0" max="100" value="${isMuted ? 0 : Math.round(volume * 100)}" />
+            <input type="range" class="ps-pip-volume-slider" min="0" max="100" value="${volume}" />
           </div>
         </div>
-        <button class="ps-pip-btn--refresh" title="刷新视频流">
+        <button class="ps-pip-btn--refresh" title="Refresh Stream">
           ${ICONS.refresh}
         </button>
-        <button class="ps-pip-btn--close" title="关闭">
+        <button class="ps-pip-btn--close" title="Close">
           ${ICONS.close}
         </button>
       </div>
@@ -111,21 +123,36 @@ export function createPipOverlay(options: PipOverlayOptions): HTMLElement {
     <div class="ps-pip-resize-handle"></div>
   `;
 
-  // Get element references
-  const video = container.querySelector('video') as HTMLVideoElement;
-  const placeholder = container.querySelector('.ps-pip-placeholder') as HTMLElement;
-  const volumeBtn = container.querySelector('.ps-pip-btn--volume') as HTMLButtonElement;
-  const volumeSlider = container.querySelector('.ps-pip-volume-slider') as HTMLInputElement;
-  const refreshBtn = container.querySelector('.ps-pip-btn--refresh') as HTMLButtonElement;
-  const closeBtn = container.querySelector('.ps-pip-btn--close') as HTMLButtonElement;
-  const controls = container.querySelector('.ps-pip-controls') as HTMLElement;
-  const resizeHandle = container.querySelector('.ps-pip-resize-handle') as HTMLElement;
+  // Get DOM elements with type safety
+  const video = getVideoElement(container);
+  const placeholder = getElement(container, '.ps-pip-placeholder');
+  const controls = getElement(container, '.ps-pip-controls');
+  const resizeHandle = getElement(container, '.ps-pip-resize-handle');
+  const volumeBtn = getButtonElement(container, '.ps-pip-btn--volume');
+  const volumeSlider = getInputElement(container, '.ps-pip-volume-slider');
+  const refreshBtn = getButtonElement(container, '.ps-pip-btn--refresh');
+  const closeBtn = getButtonElement(container, '.ps-pip-btn--close');
+
+  // Validate required elements exist
+  if (
+    !video ||
+    !placeholder ||
+    !controls ||
+    !resizeHandle ||
+    !volumeBtn ||
+    !volumeSlider ||
+    !refreshBtn ||
+    !closeBtn
+  ) {
+    console.error('[Party Stream] Failed to find required PiP overlay elements');
+    return container;
+  }
 
   // Set video stream or show placeholder
   if (videoStream) {
     video.srcObject = videoStream;
     video.muted = isMuted;
-    video.volume = volume;
+    video.volume = volume / 100; // Convert 0-100 to 0-1 for HTMLVideoElement
     video.style.setProperty('display', 'block', 'important');
     placeholder.style.setProperty('display', 'none', 'important');
   } else {
@@ -151,7 +178,7 @@ export function createPipOverlay(options: PipOverlayOptions): HTMLElement {
     initialTop = container.offsetTop;
 
     container.classList.add('opacity-90', 'cursor-grabbing');
-    controls.classList.add('cursor-grabbing');
+    controls!.classList.add('cursor-grabbing');
     document.addEventListener('mousemove', onDrag);
     document.addEventListener('mouseup', stopDrag);
   }
@@ -180,7 +207,7 @@ export function createPipOverlay(options: PipOverlayOptions): HTMLElement {
     isDragging = false;
 
     container.classList.remove('opacity-90', 'cursor-grabbing');
-    controls.classList.remove('cursor-grabbing');
+    controls!.classList.remove('cursor-grabbing');
     document.removeEventListener('mousemove', onDrag);
     document.removeEventListener('mouseup', stopDrag);
 
@@ -199,8 +226,7 @@ export function createPipOverlay(options: PipOverlayOptions): HTMLElement {
 
   // Size constraints (use initial window size for aspect ratio)
   const ASPECT_RATIO = size.width / size.height;
-  const MIN_WIDTH = 200;
-  const MAX_WIDTH = 800;
+  const { MIN_WIDTH, MAX_WIDTH } = PIP_WINDOW;
 
   function startResize(e: MouseEvent) {
     e.stopPropagation();
@@ -279,14 +305,21 @@ export function createPipOverlay(options: PipOverlayOptions): HTMLElement {
     }
   });
 
+  // Track if slider listener is added to prevent duplicates
+  let sliderListenerAdded = false;
+
   function openSlider() {
     const volumeContainer = container.querySelector('.ps-pip-volume-container') as HTMLElement;
     volumeContainer.classList.add('show-slider');
     // Add one-time click listener to document to close when clicking outside
     // Delay slightly to avoid immediate trigger from the current click
-    setTimeout(() => {
-      document.addEventListener('click', onDocumentClick);
-    }, 0);
+    // Prevent duplicate listeners
+    if (!sliderListenerAdded) {
+      sliderListenerAdded = true;
+      setTimeout(() => {
+        document.addEventListener('click', onDocumentClick);
+      }, 0);
+    }
   }
 
   function closeSlider() {
@@ -295,6 +328,7 @@ export function createPipOverlay(options: PipOverlayOptions): HTMLElement {
       volumeContainer.classList.remove('show-slider');
     }
     document.removeEventListener('click', onDocumentClick);
+    sliderListenerAdded = false;
   }
 
   function onDocumentClick(e: MouseEvent) {
@@ -306,22 +340,22 @@ export function createPipOverlay(options: PipOverlayOptions): HTMLElement {
   // Volume slider change
   volumeSlider.addEventListener('input', (e) => {
     e.stopPropagation();
-    const value = parseInt((e.target as HTMLInputElement).value, 10) / 100;
+    const value = parseInt((e.target as HTMLInputElement).value, 10); // 0-100 integer
 
     // Update video volume and muted state immediately
-    video.volume = value;
+    video.volume = value / 100; // Convert 0-100 to 0-1 for HTMLVideoElement
     video.muted = value === 0;
 
     // Update button icon immediately
     if (value === 0) {
       volumeBtn.innerHTML = ICONS.muted;
-    } else if (value < 0.5) {
+    } else if (value < 50) {
       volumeBtn.innerHTML = ICONS.volumeLow;
     } else {
       volumeBtn.innerHTML = ICONS.volumeHigh;
     }
 
-    // Notify parent about volume change
+    // Notify parent about volume change (0-100 integer)
     onVolumeChange(id, value);
   });
 
@@ -340,6 +374,16 @@ export function createPipOverlay(options: PipOverlayOptions): HTMLElement {
     onClose(id);
   });
 
+  // Register cleanup functions for this container
+  const cleanupFns: (() => void)[] = [
+    () => document.removeEventListener('click', onDocumentClick),
+    () => document.removeEventListener('mousemove', onDrag),
+    () => document.removeEventListener('mouseup', stopDrag),
+    () => document.removeEventListener('mousemove', onResize),
+    () => document.removeEventListener('mouseup', stopResize),
+  ];
+  cleanupRegistry.set(container, cleanupFns);
+
   return container;
 }
 
@@ -357,12 +401,12 @@ export function updatePipOverlay(
     const isMuted = updates.volume === 0;
 
     video.muted = isMuted;
-    video.volume = updates.volume;
-    volumeSlider.value = String(Math.round(updates.volume * 100));
+    video.volume = updates.volume / 100; // Convert 0-100 to 0-1 for HTMLVideoElement
+    volumeSlider.value = String(updates.volume);
 
     volumeBtn.innerHTML = isMuted
       ? ICONS.muted
-      : updates.volume < 0.5
+      : updates.volume < 50
         ? ICONS.volumeLow
         : ICONS.volumeHigh;
   }
@@ -398,8 +442,15 @@ export function setPipVideoStream(container: HTMLElement, stream: MediaStream): 
  * Destroy PiP Overlay
  */
 export function destroyPipOverlay(container: HTMLElement): void {
+  // Clean up registered event listeners
+  const cleanupFns = cleanupRegistry.get(container);
+  if (cleanupFns) {
+    cleanupFns.forEach((fn) => fn());
+    cleanupRegistry.delete(container);
+  }
+
   const video = container.querySelector('video') as HTMLVideoElement;
-  if (video.srcObject) {
+  if (video?.srcObject) {
     const stream = video.srcObject as MediaStream;
     stream.getTracks().forEach((track) => track.stop());
     video.srcObject = null;
