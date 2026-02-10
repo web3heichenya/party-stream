@@ -493,7 +493,13 @@ export default defineContentScript({
         };
       }
 
-      const success = await sender.replaceTrack(capturedStream, {
+      // Replace video only. We intentionally keep the existing audio sender alive.
+      // Note: we do not stop the newly captured audio track here to avoid platform-specific shared
+      // capture pipeline issues (Huya is known to be fragile; we keep behavior conservative).
+      const videoOnlyStream = new MediaStream();
+      if (newVideoTrack) videoOnlyStream.addTrack(newVideoTrack);
+
+      const success = await sender.replaceTrack(videoOnlyStream, {
         replaceAudio: false,
         stopOldTracks: true,
       });
