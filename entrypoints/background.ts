@@ -7,6 +7,7 @@ import { windowManager } from '@/services/window-manager';
 import type { PipWindow, CaptureRegion, StreamerInfo } from '@/types';
 import type { Scene } from '@/types/scene';
 import { fromPercentagePosition } from '@/services/scene-manager';
+import { PLATFORM_LABELS } from '@/lib/platforms';
 
 // Pending region selection (Target page not yet specified)
 interface PendingCapture {
@@ -457,7 +458,8 @@ export default defineBackground(() => {
                     roomUrl: stream.roomUrl,
                     streamerName: stream.streamerName,
                     avatar: stream.avatar,
-                    platformLabel: '',
+                    platformLabel:
+                      stream.platform === 'unknown' ? '' : PLATFORM_LABELS[stream.platform],
                   },
                   createdAt: Date.now(),
                   volume: stream.volume,
