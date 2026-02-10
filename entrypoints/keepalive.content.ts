@@ -22,52 +22,72 @@ export default defineContentScript({
 
     // Keep quiet by default; this runs on every supported page load.
 
-    // Override document.hidden
-    Object.defineProperty(document, 'hidden', {
-      configurable: true,
-      get: function () {
-        return false;
-      },
-    });
+    // Override document.hidden (best-effort: some browsers may make this non-configurable)
+    try {
+      Object.defineProperty(document, 'hidden', {
+        configurable: true,
+        get: function () {
+          return false;
+        },
+      });
+    } catch {
+      // ignore
+    }
 
     // Override document.visibilityState
-    Object.defineProperty(document, 'visibilityState', {
-      configurable: true,
-      get: function () {
-        return 'visible';
-      },
-    });
+    try {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: function () {
+          return 'visible';
+        },
+      });
+    } catch {
+      // ignore
+    }
 
     // Override document.hasFocus()
-    document.hasFocus = function () {
-      return true;
-    };
+    try {
+      document.hasFocus = function () {
+        return true;
+      };
+    } catch {
+      // ignore
+    }
 
     // Block visibilitychange listeners with minimal blast radius:
     // Patch only document.addEventListener (instead of EventTarget.prototype) to avoid breaking
     // other components that rely on addEventListener semantics.
-    const originalDocAddEventListener = document.addEventListener.bind(document);
-    document.addEventListener = function (
-      type: string,
-      listener: EventListenerOrEventListenerObject,
-      options?: boolean | AddEventListenerOptions
-    ) {
-      if (type === 'visibilitychange') return;
-      return originalDocAddEventListener(type, listener, options);
-    } as Document['addEventListener'];
+    try {
+      const originalDocAddEventListener = document.addEventListener.bind(document);
+      document.addEventListener = function (
+        type: string,
+        listener: EventListenerOrEventListenerObject,
+        options?: boolean | AddEventListenerOptions
+      ) {
+        if (type === 'visibilitychange') return;
+        return originalDocAddEventListener(type, listener, options);
+      } as Document['addEventListener'];
+    } catch {
+      // ignore
+    }
 
     // Block onvisibilitychange property setter
     let blockedHandler: ((this: Document, ev: Event) => unknown) | null = null;
-    Object.defineProperty(document, 'onvisibilitychange', {
-      configurable: true,
-      get: function () {
-        return blockedHandler;
-      },
-      set: function (handler: ((this: Document, ev: Event) => unknown) | null) {
-        blockedHandler = handler;
-        // Don't actually set it
-      },
-    });
+    try {
+      Object.defineProperty(document, 'onvisibilitychange', {
+        configurable: true,
+        get: function () {
+          return blockedHandler;
+        },
+        set: function (handler: ((this: Document, ev: Event) => unknown) | null) {
+          blockedHandler = handler;
+          // Don't actually set it
+        },
+      });
+    } catch {
+      // ignore
+    }
 
     // For sites that check window blur/focus
     window.addEventListener(
