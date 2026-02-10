@@ -316,7 +316,7 @@ export function usePartyStream() {
               regionAspectRatio: 16 / 9, // Default 16:9 for full viewport target
               position: { x: '0%', y: '0%' },
               size: { width: '100%', height: '100%' },
-              volume: 1,
+              volume: 100,
             }
           : sourceStreams[0],
         sourceStreams,

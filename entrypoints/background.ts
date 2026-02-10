@@ -187,7 +187,13 @@ export default defineBackground(() => {
       }
 
       case 'SET_ALL_PENDING_MUTE': {
-        const pendingMuted = payload.isMuted;
+        // Backward compatible: older callers used `isMuted`, current UI uses `mute`.
+        const pendingMuted =
+          typeof payload.mute === 'boolean'
+            ? payload.mute
+            : typeof payload.isMuted === 'boolean'
+              ? payload.isMuted
+              : false;
         // Mute/Unmute all Pending Tabs (Source Tabs)
         pendingCaptures.forEach((p) => {
           browser.tabs.update(p.sourceTabId, { muted: pendingMuted }).catch((err) => {
@@ -231,10 +237,12 @@ export default defineBackground(() => {
         windowManager.updateWindow(payload.pipId, payload.updates);
         const pipWin = windowManager.getWindows().find((w: PipWindow) => w.id === payload.pipId);
         if (pipWin?.targetTabId) {
-          browser.tabs.sendMessage(pipWin.targetTabId, {
-            type: 'PIP_UPDATED',
-            payload: { pipId: payload.pipId, updates: payload.updates },
-          });
+          browser.tabs
+            .sendMessage(pipWin.targetTabId, {
+              type: 'PIP_UPDATED',
+              payload: { pipId: payload.pipId, updates: payload.updates },
+            })
+            .catch((e) => console.warn('[Party Stream] Failed to send PIP_UPDATED:', e));
         }
         break;
       }
@@ -473,17 +481,19 @@ export default defineBackground(() => {
                       volume: stream.volume,
                     });
                     // Notify target tab of the update
-                    browser.tabs.sendMessage(targetTabId, {
-                      type: 'UPDATE_PIP',
-                      payload: {
-                        pipId: newWindow.id,
-                        updates: {
-                          position: pos,
-                          size: size,
-                          volume: stream.volume,
+                    browser.tabs
+                      .sendMessage(targetTabId, {
+                        type: 'UPDATE_PIP',
+                        payload: {
+                          pipId: newWindow.id,
+                          updates: {
+                            position: pos,
+                            size: size,
+                            volume: stream.volume,
+                          },
                         },
-                      },
-                    });
+                      })
+                      .catch((e) => console.warn('[Party Stream] Failed to update PIP after deploy:', e));
                   }
                   results.push({ stream: stream.streamerName, success: true });
                 } else {
@@ -736,13 +746,15 @@ export default defineBackground(() => {
     const pipWindow = windows.find((w: PipWindow) => w.id === pipId);
 
     if (pipWindow) {
-      browser.tabs.sendMessage(pipWindow.targetTabId, {
-        type: 'UPDATE_PIP',
-        payload: {
-          pipId,
-          updates: { volume: pipWindow.volume },
-        },
-      });
+      browser.tabs
+        .sendMessage(pipWindow.targetTabId, {
+          type: 'UPDATE_PIP',
+          payload: {
+            pipId,
+            updates: { volume: pipWindow.volume },
+          },
+        })
+        .catch((e) => console.warn('[Party Stream] Failed to update PIP volume:', e));
     }
   }
 
