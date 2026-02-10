@@ -79,9 +79,6 @@ function waitForTabComplete(tabId: number, timeoutMs = 15000): Promise<boolean> 
 export default defineBackground(() => {
   // Keep startup quiet in production; logs should be actionable.
 
-  // Store active capture streams
-  const activeStreams = new Map<string, MediaStream>();
-
   // ===== Message Handling =====
 
   browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -205,21 +202,27 @@ export default defineBackground(() => {
       case 'SIGNAL_OFFER':
         // Send to target Tab
         if (payload.targetTabId) {
-          browser.tabs.sendMessage(payload.targetTabId, message);
+          browser.tabs.sendMessage(payload.targetTabId, message).catch((e) => {
+            console.warn('[Party Stream] Failed to forward SIGNAL_OFFER:', e);
+          });
         }
         break;
 
       case 'SIGNAL_ANSWER':
         // Send to source Tab
         if (payload.targetTabId) {
-          browser.tabs.sendMessage(payload.targetTabId, message);
+          browser.tabs.sendMessage(payload.targetTabId, message).catch((e) => {
+            console.warn('[Party Stream] Failed to forward SIGNAL_ANSWER:', e);
+          });
         }
         break;
 
       case 'SIGNAL_CANDIDATE':
         // Send to peer Tab
         if (payload.targetTabId) {
-          browser.tabs.sendMessage(payload.targetTabId, message);
+          browser.tabs.sendMessage(payload.targetTabId, message).catch((e) => {
+            console.warn('[Party Stream] Failed to forward SIGNAL_CANDIDATE:', e);
+          });
         }
         break;
 
@@ -681,12 +684,6 @@ export default defineBackground(() => {
   }
 
   function handleClosePip(pipId: string) {
-    const stream = activeStreams.get(pipId);
-    if (stream) {
-      stream.getTracks().forEach((t: MediaStreamTrack) => t.stop());
-      activeStreams.delete(pipId);
-    }
-
     const windows = windowManager.getWindows();
     const pipWindow = windows.find((w: PipWindow) => w.id === pipId);
     const targetTabId = pipWindow?.targetTabId;

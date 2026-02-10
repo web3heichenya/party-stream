@@ -43,18 +43,18 @@ export default defineContentScript({
       return true;
     };
 
-    // Block visibilitychange event listeners from being registered
-    const originalAddEventListener = EventTarget.prototype.addEventListener;
-    EventTarget.prototype.addEventListener = function (
+    // Block visibilitychange listeners with minimal blast radius:
+    // Patch only document.addEventListener (instead of EventTarget.prototype) to avoid breaking
+    // other components that rely on addEventListener semantics.
+    const originalDocAddEventListener = document.addEventListener.bind(document);
+    document.addEventListener = function (
       type: string,
       listener: EventListenerOrEventListenerObject,
       options?: boolean | AddEventListenerOptions
     ) {
-      if (type === 'visibilitychange') {
-        return;
-      }
-      return originalAddEventListener.call(this, type, listener, options);
-    };
+      if (type === 'visibilitychange') return;
+      return originalDocAddEventListener(type, listener, options);
+    } as Document['addEventListener'];
 
     // Block onvisibilitychange property setter
     let blockedHandler: ((this: Document, ev: Event) => unknown) | null = null;
