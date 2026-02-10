@@ -79,12 +79,12 @@ const {
             <button
               class="w-7 h-7 rounded-md flex items-center justify-center text-muted-foreground hover:bg-secondary transition-colors"
               @click.stop="handleTogglePendingMute(capture.sourceTabId)"
-              :title="(capture.volume ?? 0) === 0 ? t('actions.unmute') : t('actions.mute')"
+              :title="(capture.tabMuted ?? false) ? t('actions.unmute') : t('actions.mute')"
             >
               <component
-                :is="(capture.volume ?? 0) === 0 ? VolumeX : Volume2"
+                :is="(capture.tabMuted ?? false) ? VolumeX : Volume2"
                 class="w-3.5 h-3.5"
-                :class="(capture.volume ?? 0) === 0 ? 'text-destructive' : ''"
+                :class="(capture.tabMuted ?? false) ? 'text-destructive' : ''"
               />
             </button>
             <button

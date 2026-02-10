@@ -210,9 +210,9 @@ const handleScroll = (e: Event) => {
                 @click.stop="handleTogglePendingMute(item.sourceTabId)"
               >
                 <component
-                  :is="(item.volume ?? 0) === 0 ? VolumeX : Volume2"
+                  :is="(item.tabMuted ?? false) ? VolumeX : Volume2"
                   class="w-3.5 h-3.5"
-                  :class="(item.volume ?? 0) === 0 ? 'text-destructive' : ''"
+                  :class="(item.tabMuted ?? false) ? 'text-destructive' : ''"
                 />
               </button>
               <button

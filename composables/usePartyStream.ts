@@ -11,6 +11,7 @@ export interface PendingCapture {
   streamerInfo: StreamerInfo;
   createdAt: number;
   volume?: number; // 0 means muted
+  tabMuted?: boolean; // Browser-level tab mute state for UI
 }
 
 import i18n from '@/entrypoints/popup/i18n';
@@ -69,7 +70,7 @@ export function usePartyStream() {
 
   const allPendingMuted = computed(() => {
     return (
-      pendingCaptures.value.length > 0 && pendingCaptures.value.every((p) => (p.volume ?? 0) === 0)
+      pendingCaptures.value.length > 0 && pendingCaptures.value.every((p) => p.tabMuted === true)
     );
   });
 

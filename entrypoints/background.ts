@@ -92,10 +92,23 @@ export default defineBackground(() => {
 
       case 'GET_PENDING_CAPTURES':
         (async () => {
-          const captures = Array.from(pendingCaptures.values()).map((c) => ({
-            ...c,
-            volume: c.volume ?? 0, // Default to muted
-          }));
+          const items = Array.from(pendingCaptures.values());
+          const captures = await Promise.all(
+            items.map(async (c) => {
+              let tabMuted = false;
+              try {
+                const tab = await browser.tabs.get(c.sourceTabId);
+                tabMuted = tab.mutedInfo?.muted ?? false;
+              } catch {
+                // Tab may be closed; keep default.
+              }
+              return {
+                ...c,
+                volume: c.volume ?? 0, // Default PiP volume to muted
+                tabMuted,
+              };
+            })
+          );
           sendResponse({ captures });
         })();
         return true;
