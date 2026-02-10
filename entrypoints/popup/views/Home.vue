@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { usePartyStream } from '@/composables/usePartyStream';
 import { getPlatformIcon } from '@/lib/utils';
+import { PIP_WINDOW } from '@/lib/constants';
 import Layout from '@/components/ui/Layout.vue';
 import StreamCard from '@/components/StreamCard.vue';
 import {
@@ -236,7 +237,7 @@ const handleScroll = (e: Event) => {
         <!-- Section Header -->
         <div class="flex items-center justify-between mb-2 px-1">
           <span class="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-            {{ t('home.deployed') }} ({{ deployedWindows.length }}/10)
+            {{ t('home.deployed') }} ({{ deployedWindows.length }}/{{ PIP_WINDOW.MAX_WINDOWS }})
           </span>
           <div class="flex items-center gap-1">
             <button
