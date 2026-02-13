@@ -246,6 +246,18 @@ export default defineBackground(() => {
         }
         break;
 
+      case 'UPDATE_WINDOW_SIZE': {
+        windowManager.updateWindow(payload.pipId, { size: payload.size });
+        sendResponse({ success: true });
+        return true;
+      }
+
+      case 'UPDATE_WINDOW_POSITION': {
+        windowManager.updateWindow(payload.pipId, { position: payload.position });
+        sendResponse({ success: true });
+        return true;
+      }
+
       case 'UPDATE_PIP_STATE': {
         // Update PiP window state (e.g., corrected region) and broadcast to Receiver
         windowManager.updateWindow(payload.pipId, payload.updates);
@@ -508,7 +520,9 @@ export default defineBackground(() => {
                           },
                         },
                       })
-                      .catch((e) => console.warn('[Party Stream] Failed to update PIP after deploy:', e));
+                      .catch((e) =>
+                        console.warn('[Party Stream] Failed to update PIP after deploy:', e)
+                      );
                   }
                   results.push({ stream: stream.streamerName, success: true });
                 } else {

@@ -85,6 +85,9 @@ export function createPipOverlay(options: PipOverlayOptions): HTMLElement {
   container.style.width = `${size.width}px`;
   container.style.height = `${size.height}px`;
 
+  // Store aspect ratio on dataset so it can be updated externally (e.g. scene deploy)
+  container.dataset.aspectRatio = String(size.width / size.height);
+
   // Build HTML - Using ps-* classes defined in content.css
   container.innerHTML = `
     <video autoplay playsinline></video>
@@ -224,8 +227,7 @@ export function createPipOverlay(options: PipOverlayOptions): HTMLElement {
   let resizeStartX = 0;
   let resizeStartWidth = 0;
 
-  // Size constraints (use initial window size for aspect ratio)
-  const ASPECT_RATIO = size.width / size.height;
+  // Size constraints
   const { MIN_WIDTH, MAX_WIDTH } = PIP_WINDOW;
 
   function startResize(e: MouseEvent) {
@@ -244,12 +246,16 @@ export function createPipOverlay(options: PipOverlayOptions): HTMLElement {
 
     const deltaX = e.clientX - resizeStartX;
 
+    // Read current aspect ratio from dataset (updated by updatePipOverlay on scene deploy)
+    const currentAspectRatio =
+      parseFloat(container.dataset.aspectRatio || '0') || size.width / size.height;
+
     // Calculate new width with constraints
     let newWidth = resizeStartWidth + deltaX;
     newWidth = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, newWidth));
 
     // Maintain aspect ratio
-    let newHeight = newWidth / ASPECT_RATIO;
+    let newHeight = newWidth / currentAspectRatio;
 
     // Viewport boundary checks
     const maxViewportWidth = window.innerWidth - container.offsetLeft;
@@ -257,17 +263,17 @@ export function createPipOverlay(options: PipOverlayOptions): HTMLElement {
 
     if (newWidth > maxViewportWidth) {
       newWidth = maxViewportWidth;
-      newHeight = newWidth / ASPECT_RATIO;
+      newHeight = newWidth / currentAspectRatio;
     }
     if (newHeight > maxViewportHeight) {
       newHeight = maxViewportHeight;
-      newWidth = newHeight * ASPECT_RATIO;
+      newWidth = newHeight * currentAspectRatio;
     }
 
     // Ensure min constraints after viewport adjustment
     if (newWidth < MIN_WIDTH) {
       newWidth = MIN_WIDTH;
-      newHeight = newWidth / ASPECT_RATIO;
+      newHeight = newWidth / currentAspectRatio;
     }
 
     container.style.width = `${newWidth}px`;
@@ -419,6 +425,8 @@ export function updatePipOverlay(
   if (updates.size) {
     container.style.width = `${updates.size.width}px`;
     container.style.height = `${updates.size.height}px`;
+    // Update aspect ratio so resize handler uses the correct proportions
+    container.dataset.aspectRatio = String(updates.size.width / updates.size.height);
   }
 
   if (updates.isVisible !== undefined) {
