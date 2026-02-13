@@ -341,7 +341,7 @@ export default defineContentScript({
 
       // Ensure video is playing before capture (prevents track muted in background tab)
       if (videoEl instanceof HTMLVideoElement && videoEl.paused) {
-        await videoEl.play().catch(() => {});
+        await videoEl.play().catch(() => { });
       }
 
       // --- Compute Corrected Region (Relative to video resolution) ---
@@ -434,14 +434,14 @@ export default defineContentScript({
         return;
       }
 
-      const platform = getStreamerInfo().platform;
-      if (platform === 'huya') {
-        // Huya: calling video.captureStream() again is what breaks the existing audio capture pipeline.
-        // Refresh by renegotiating WebRTC using the existing local tracks (no re-capture).
-        const ok = await sender.restartPeerConnection();
-        if (!ok) console.warn('[Party Stream] Huya refresh: restartPeerConnection failed');
+      // renegotiate using existing local tracks first (no re-capture).
+      // Re-capture on refresh is the main source of post-refresh silent-audio regressions.
+      const restarted = await sender.restartPeerConnection();
+      if (restarted) {
         return;
       }
+
+      console.warn('[Party Stream] restartPeerConnection failed, falling back to recapture');
 
       // Re-find the video element
       const videoEl = findMainVideoElement();
@@ -463,10 +463,10 @@ export default defineContentScript({
 
       // Ensure video is playing
       if (videoEl instanceof HTMLVideoElement && videoEl.paused) {
-        await videoEl.play().catch(() => {});
+        await videoEl.play().catch(() => { });
       }
 
-      // Re-capture the stream for non-Huya platforms.
+      // Fallback: re-capture stream if restart path failed.
       const capturedStream = captureVideoStream(videoEl);
       if (!capturedStream) {
         console.error('[Party Stream] Failed to capture video stream during refresh');
@@ -479,9 +479,6 @@ export default defineContentScript({
       }
 
       // Replace the track
-      // Huya: replacing audio on refresh tends to produce a "live" but silent audio track.
-      // Also, stopping the old capture tracks can inadvertently kill the working audio pipeline.
-      // So we refresh video only and keep old tracks alive.
       const newVideoTrack = capturedStream.getVideoTracks()[0];
       if (newVideoTrack) {
         senderTrackMuted.set(captureId, newVideoTrack.muted);
@@ -493,14 +490,9 @@ export default defineContentScript({
         };
       }
 
-      // Replace video only. We intentionally keep the existing audio sender alive.
-      // Note: we do not stop the newly captured audio track here to avoid platform-specific shared
-      // capture pipeline issues (Huya is known to be fragile; we keep behavior conservative).
-      const videoOnlyStream = new MediaStream();
-      if (newVideoTrack) videoOnlyStream.addTrack(newVideoTrack);
-
-      const success = await sender.replaceTrack(videoOnlyStream, {
-        replaceAudio: false,
+      const hasNewAudioTrack = capturedStream.getAudioTracks().length > 0;
+      const success = await sender.replaceTrack(capturedStream, {
+        replaceAudio: hasNewAudioTrack,
         stopOldTracks: true,
       });
       if (!success) {
