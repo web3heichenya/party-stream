@@ -19,7 +19,7 @@ export default defineConfig({
     default_locale: 'zh_CN',
     name: '__MSG_appName__',
     description: '__MSG_appDesc__',
-    version: '1.3.0',
+    version: '1.3.1',
     permissions: ['activeTab', 'scripting', 'storage'],
     host_permissions: [...SUPPORTED_PLATFORM_PATTERNS],
     action: {
