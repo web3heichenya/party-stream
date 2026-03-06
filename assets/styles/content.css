@@ -7,7 +7,7 @@
  */
 
 /* ===== CSS Variables for Theme ===== */
-:root {
+:host {
   /* These variables are used by PS components, scoped by .ps-* selectors */
   --ps-primary: oklch(0.55 0.18 280);
   --ps-primary-foreground: oklch(1 0 0);
@@ -27,7 +27,7 @@
 
 /* Dark mode for PS components (detected via prefers-color-scheme) */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :host {
     --ps-primary: oklch(0.65 0.2 280);
     --ps-background: oklch(0.12 0.02 260);
     --ps-foreground: oklch(0.95 0.01 260);

@@ -8,91 +8,114 @@ import type { PipWindow, CaptureRegion, StreamerInfo } from '@/types';
 import type { Scene } from '@/types/scene';
 import { fromPercentagePosition } from '@/services/scene-manager';
 import { PLATFORM_LABELS } from '@/lib/platforms';
-
-// Pending region selection (Target page not yet specified)
-interface PendingCapture {
-  id: string;
-  sourceTabId: number;
-  region: CaptureRegion;
-  streamerInfo: StreamerInfo;
-  createdAt: number;
-  volume?: number; // 0 means muted
-}
+import type { PendingCapture } from '@/types/runtime';
+import {
+  createEmptyRuntimeState,
+  loadRuntimeState,
+  reconcileRuntimeState,
+  saveRuntimeState,
+} from '@/services/runtime-state';
+import { findTabByUrl, waitForTabComplete, waitForTabMessageReady } from '@/services/tab-helpers';
 
 const pendingCaptures = new Map<string, PendingCapture>();
-// Helper: Find existing tab by URL (fuzzy match)
-async function findTabByUrl(url: string): Promise<number | null> {
-  const tabs = await browser.tabs.query({});
-  // Simple check: does the tab's URL include the room ID or key part of the scene URL?
-  // Since URLs might change (e.g. redirects), we try to be smart.
-  // Ideally, use exact match or platform specifics.
-  // For now: exact match or contains
-  const target = new URL(url);
+let hydratingRuntimeState = false;
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+let broadcastTimer: ReturnType<typeof setTimeout> | null = null;
 
-  for (const tab of tabs) {
-    if (!tab.url || !tab.id) continue;
-    try {
-      const current = new URL(tab.url);
-      if (current.hostname === target.hostname && current.pathname === target.pathname) {
-        return tab.id;
-      }
-    } catch {
-      // Ignore invalid URLs
-    }
-  }
-  return null;
+interface SceneApplyTransaction {
+  createdTabIds: Set<number>;
+  deployedPipIds: Set<string>;
+  pendingCaptureIds: Set<string>;
 }
 
-// Helper: Wait for tab to be complete
-function waitForTabComplete(tabId: number, timeoutMs = 15000): Promise<boolean> {
-  return new Promise((resolve) => {
-    // eslint-disable-next-line prefer-const
-    let timer: NodeJS.Timeout;
-    const listener = (id: number, changeInfo: { status?: string }) => {
-      if (id === tabId && changeInfo.status === 'complete') {
-        clearTimeout(timer);
-        browser.tabs.onUpdated.removeListener(listener);
-        resolve(true);
-      }
-    };
+function createSceneApplyTransaction(): SceneApplyTransaction {
+  return {
+    createdTabIds: new Set<number>(),
+    deployedPipIds: new Set<string>(),
+    pendingCaptureIds: new Set<string>(),
+  };
+}
 
-    browser.tabs.onUpdated.addListener(listener);
+function scheduleRuntimeStatePersist() {
+  if (hydratingRuntimeState) return;
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    void persistRuntimeState();
+  }, 60);
+}
 
-    // Check if already complete
-    browser.tabs
-      .get(tabId)
-      .then((tab) => {
-        if (tab.status === 'complete') {
-          clearTimeout(timer);
-          browser.tabs.onUpdated.removeListener(listener);
-          resolve(true);
-        }
-      })
-      .catch(() => {});
+function scheduleRuntimeStateBroadcast() {
+  if (broadcastTimer) clearTimeout(broadcastTimer);
+  broadcastTimer = setTimeout(() => {
+    broadcastTimer = null;
+    browser.runtime.sendMessage({ type: 'RUNTIME_STATE_UPDATED' }).catch(() => {
+      // Popup may be closed.
+    });
+  }, 30);
+}
 
-    timer = setTimeout(() => {
-      browser.tabs.onUpdated.removeListener(listener);
-      resolve(false);
-    }, timeoutMs);
+async function persistRuntimeState() {
+  await saveRuntimeState({
+    version: 1,
+    updatedAt: Date.now(),
+    pendingCaptures: Array.from(pendingCaptures.values()),
+    windows: windowManager.getWindows(),
   });
+}
+
+async function initializeRuntimeState() {
+  hydratingRuntimeState = true;
+  try {
+    const snapshot = await reconcileRuntimeState(await loadRuntimeState());
+    pendingCaptures.clear();
+    snapshot.pendingCaptures.forEach((capture) => pendingCaptures.set(capture.id, capture));
+    windowManager.fromJSON(snapshot.windows);
+
+    if (snapshot.pendingCaptures.length > 0 || snapshot.windows.length > 0) {
+      await saveRuntimeState(snapshot);
+    } else {
+      await saveRuntimeState(createEmptyRuntimeState());
+    }
+  } finally {
+    hydratingRuntimeState = false;
+  }
 }
 
 export default defineBackground(() => {
   // Keep startup quiet in production; logs should be actionable.
+  const runtimeReady = initializeRuntimeState();
+
+  windowManager.subscribe(() => {
+    scheduleRuntimeStatePersist();
+    scheduleRuntimeStateBroadcast();
+  });
 
   // ===== Message Handling =====
 
   browser.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const { type, payload } = message;
+    const runWhenReady = (handler: () => void | Promise<void>) => {
+      runtimeReady
+        .then(async () => {
+          await handler();
+        })
+        .catch((error) => {
+          console.error('[Party Stream] Background handler failed:', error);
+          sendResponse({ success: false, error: String(error) });
+        });
+    };
 
     switch (type) {
       case 'REGION_SELECTED':
-        handleRegionSelected(payload, sender.tab?.id);
-        sendResponse({ success: true });
+        runWhenReady(() => {
+          handleRegionSelected(payload, sender.tab?.id);
+          sendResponse({ success: true });
+        });
         return true;
 
       case 'GET_PENDING_CAPTURES':
-        (async () => {
+        runWhenReady(async () => {
           const items = Array.from(pendingCaptures.values());
           const captures = await Promise.all(
             items.map(async (c) => {
@@ -111,110 +134,121 @@ export default defineBackground(() => {
             })
           );
           sendResponse({ captures });
-        })();
+        });
         return true;
 
       case 'TOGGLE_PENDING_MUTE':
-        (async () => {
+        runWhenReady(async () => {
           try {
             const tab = await browser.tabs.get(payload.tabId);
             const currentMuted = tab.mutedInfo?.muted || false;
             await browser.tabs.update(payload.tabId, { muted: !currentMuted });
+            scheduleRuntimeStateBroadcast();
             sendResponse({ success: true });
           } catch (e) {
             console.error('[Party Stream] Failed to toggle tab mute:', e);
             sendResponse({ success: false, error: String(e) });
           }
-        })();
+        });
         return true;
 
       case 'DEPLOY_CAPTURE':
-        handleDeployCapture(payload.captureId, payload.targetTabId)
-          .then((result) => sendResponse(result))
-          .catch((error) => sendResponse({ success: false, error: error.message }));
+        runWhenReady(async () => {
+          const result = await handleDeployCapture(payload.captureId, payload.targetTabId);
+          sendResponse(result);
+        });
         return true;
 
       case 'REMOVE_PENDING_CAPTURE':
-        pendingCaptures.delete(payload.captureId);
-        sendResponse({ success: true });
+        runWhenReady(() => {
+          pendingCaptures.delete(payload.captureId);
+          scheduleRuntimeStatePersist();
+          scheduleRuntimeStateBroadcast();
+          sendResponse({ success: true });
+        });
         return true;
 
       case 'CLOSE_PIP':
-        handleClosePip(payload.pipId);
-        sendResponse({ success: true });
+        runWhenReady(async () => {
+          await handleClosePip(payload.pipId);
+          sendResponse({ success: true });
+        });
         return true;
 
       case 'UPDATE_VOLUME': {
-        const pipWin = windowManager.getWindows().find((w: PipWindow) => w.id === payload.pipId);
-        if (pipWin) {
-          windowManager.updateWindow(payload.pipId, { volume: payload.volume });
-          browser.tabs
-            .sendMessage(pipWin.targetTabId, {
-              type: 'UPDATE_PIP',
-              payload: { pipId: payload.pipId, updates: { volume: payload.volume } },
-            })
-            .catch((e) => console.warn('[Party Stream] Failed to update PIP:', e));
-          // Notify popup
-          browser.runtime.sendMessage({ type: 'WINDOWS_UPDATED' }).catch(() => {
-            // Popup may be closed, ignore
-          });
-        }
-        sendResponse({ success: true });
+        runWhenReady(() => {
+          const pipWin = windowManager.getWindows().find((w: PipWindow) => w.id === payload.pipId);
+          if (pipWin) {
+            windowManager.updateWindow(payload.pipId, { volume: payload.volume });
+            browser.tabs
+              .sendMessage(pipWin.targetTabId, {
+                type: 'UPDATE_PIP',
+                payload: { pipId: payload.pipId, updates: { volume: payload.volume } },
+              })
+              .catch((e) => console.warn('[Party Stream] Failed to update PIP:', e));
+            scheduleRuntimeStateBroadcast();
+          }
+          sendResponse({ success: true });
+        });
         return true;
       }
 
       case 'TOGGLE_DEPLOYED_MUTE':
-        handleToggleMute(payload.pipId);
-        sendResponse({ success: true });
+        runWhenReady(() => {
+          handleToggleMute(payload.pipId);
+          sendResponse({ success: true });
+        });
         return true;
 
       case 'RESTORE_PENDING_CAPTURE':
-        handleRestorePendingCapture(payload.pipId);
-        sendResponse({ success: true });
+        runWhenReady(async () => {
+          await handleRestorePendingCapture(payload.pipId);
+          sendResponse({ success: true });
+        });
         return true;
 
       case 'GET_WINDOWS':
-        sendResponse({ windows: windowManager.getWindows() });
+        runWhenReady(() => {
+          sendResponse({ windows: windowManager.getWindows() });
+        });
         return true;
 
       case 'SET_ALL_DEPLOYED_MUTE': {
-        // Applies to Deployed Windows Only - set volume to 0 for mute, restore to 100 for unmute
-        const targetVolume = payload.mute ? 0 : 100;
-
-        // Mute/Unmute all Deployed Windows (PiP Players)
-        const allWindows = windowManager.getWindows();
-        allWindows.forEach((w) => {
-          // Update internal state
-          windowManager.updateWindow(w.id, { volume: targetVolume });
-          // Notify Receiver
-          if (w.targetTabId) {
-            browser.tabs
-              .sendMessage(w.targetTabId, {
-                type: 'UPDATE_PIP',
-                payload: { pipId: w.id, updates: { volume: targetVolume } },
-              })
-              .catch((e) => console.warn('[Party Stream] Failed to update PIP:', e));
-          }
+        runWhenReady(() => {
+          const targetVolume = payload.mute ? 0 : 100;
+          const allWindows = windowManager.getWindows();
+          allWindows.forEach((w) => {
+            windowManager.updateWindow(w.id, { volume: targetVolume });
+            if (w.targetTabId) {
+              browser.tabs
+                .sendMessage(w.targetTabId, {
+                  type: 'UPDATE_PIP',
+                  payload: { pipId: w.id, updates: { volume: targetVolume } },
+                })
+                .catch((e) => console.warn('[Party Stream] Failed to update PIP:', e));
+            }
+          });
+          sendResponse({ success: true });
         });
-        sendResponse({ success: true });
         return true;
       }
 
       case 'SET_ALL_PENDING_MUTE': {
-        // Backward compatible: older callers used `isMuted`, current UI uses `mute`.
-        const pendingMuted =
-          typeof payload.mute === 'boolean'
-            ? payload.mute
-            : typeof payload.isMuted === 'boolean'
-              ? payload.isMuted
-              : false;
-        // Mute/Unmute all Pending Tabs (Source Tabs)
-        pendingCaptures.forEach((p) => {
-          browser.tabs.update(p.sourceTabId, { muted: pendingMuted }).catch((err) => {
-            console.warn(`[Party Stream] Failed to mute pending tab ${p.sourceTabId}:`, err);
+        runWhenReady(() => {
+          const pendingMuted =
+            typeof payload.mute === 'boolean'
+              ? payload.mute
+              : typeof payload.isMuted === 'boolean'
+                ? payload.isMuted
+                : false;
+          pendingCaptures.forEach((p) => {
+            browser.tabs.update(p.sourceTabId, { muted: pendingMuted }).catch((err) => {
+              console.warn(`[Party Stream] Failed to mute pending tab ${p.sourceTabId}:`, err);
+            });
           });
+          scheduleRuntimeStateBroadcast();
+          sendResponse({ success: true });
         });
-        sendResponse({ success: true });
         return true;
       }
 
@@ -247,51 +281,61 @@ export default defineBackground(() => {
         break;
 
       case 'UPDATE_WINDOW_SIZE': {
-        windowManager.updateWindow(payload.pipId, { size: payload.size });
-        sendResponse({ success: true });
+        runWhenReady(() => {
+          windowManager.updateWindow(payload.pipId, { size: payload.size });
+          sendResponse({ success: true });
+        });
         return true;
       }
 
       case 'UPDATE_WINDOW_POSITION': {
-        windowManager.updateWindow(payload.pipId, { position: payload.position });
-        sendResponse({ success: true });
+        runWhenReady(() => {
+          windowManager.updateWindow(payload.pipId, { position: payload.position });
+          sendResponse({ success: true });
+        });
         return true;
       }
 
       case 'UPDATE_PIP_STATE': {
-        // Update PiP window state (e.g., corrected region) and broadcast to Receiver
-        windowManager.updateWindow(payload.pipId, payload.updates);
-        const pipWin = windowManager.getWindows().find((w: PipWindow) => w.id === payload.pipId);
-        if (pipWin?.targetTabId) {
-          browser.tabs
-            .sendMessage(pipWin.targetTabId, {
-              type: 'PIP_UPDATED',
-              payload: { pipId: payload.pipId, updates: payload.updates },
-            })
-            .catch((e) => console.warn('[Party Stream] Failed to send PIP_UPDATED:', e));
-        }
-        break;
+        runWhenReady(() => {
+          windowManager.updateWindow(payload.pipId, payload.updates);
+          const pipWin = windowManager.getWindows().find((w: PipWindow) => w.id === payload.pipId);
+          if (pipWin?.targetTabId) {
+            browser.tabs
+              .sendMessage(pipWin.targetTabId, {
+                type: 'PIP_UPDATED',
+                payload: { pipId: payload.pipId, updates: payload.updates },
+              })
+              .catch((e) => console.warn('[Party Stream] Failed to send PIP_UPDATED:', e));
+          }
+          sendResponse({ success: true });
+        });
+        return true;
       }
 
       case 'REFRESH_STREAM': {
-        // Forward refresh request from target tab to source tab
-        const pipWindow = windowManager.getWindows().find((w: PipWindow) => w.id === payload.pipId);
-        if (pipWindow?.sourceTabId && pipWindow.captureId) {
-          browser.tabs
-            .sendMessage(pipWindow.sourceTabId, {
-              type: 'REFRESH_STREAM',
-              payload: { captureId: pipWindow.captureId },
-            })
-            .catch((e) => {
-              console.error('[Party Stream] Failed to send refresh to source tab:', e);
-            });
-        }
-        break;
+        runWhenReady(() => {
+          const pipWindow = windowManager
+            .getWindows()
+            .find((w: PipWindow) => w.id === payload.pipId);
+          if (pipWindow?.sourceTabId && pipWindow.captureId) {
+            browser.tabs
+              .sendMessage(pipWindow.sourceTabId, {
+                type: 'REFRESH_STREAM',
+                payload: { captureId: pipWindow.captureId },
+              })
+              .catch((e) => {
+                console.error('[Party Stream] Failed to send refresh to source tab:', e);
+              });
+          }
+          sendResponse({ success: true });
+        });
+        return true;
       }
 
       // ===== Scene Management =====
       case 'SAVE_SCENE':
-        (async () => {
+        runWhenReady(async () => {
           try {
             const { scene } = payload;
             const result = await browser.storage.local.get('scenes');
@@ -303,11 +347,11 @@ export default defineBackground(() => {
             console.error('[Party Stream] Failed to save scene:', e);
             sendResponse({ success: false, error: String(e) });
           }
-        })();
+        });
         return true;
 
       case 'GET_SCENES':
-        (async () => {
+        runWhenReady(async () => {
           try {
             const result = await browser.storage.local.get('scenes');
             sendResponse({ scenes: result.scenes || [] });
@@ -315,11 +359,11 @@ export default defineBackground(() => {
             console.error('[Party Stream] Failed to get scenes:', e);
             sendResponse({ scenes: [] });
           }
-        })();
+        });
         return true;
 
       case 'DELETE_SCENE':
-        (async () => {
+        runWhenReady(async () => {
           try {
             const result = await browser.storage.local.get('scenes');
             const scenes: Scene[] = (result.scenes as Scene[]) || [];
@@ -330,11 +374,11 @@ export default defineBackground(() => {
             console.error('[Party Stream] Failed to delete scene:', e);
             sendResponse({ success: false, error: String(e) });
           }
-        })();
+        });
         return true;
 
       case 'UPDATE_SCENE':
-        (async () => {
+        runWhenReady(async () => {
           try {
             const result = await browser.storage.local.get('scenes');
             const scenes: Scene[] = (result.scenes as Scene[]) || [];
@@ -350,11 +394,12 @@ export default defineBackground(() => {
             console.error('[Party Stream] Failed to update scene:', e);
             sendResponse({ success: false, error: String(e) });
           }
-        })();
+        });
         return true;
 
       case 'APPLY_SCENE':
-        (async () => {
+        runWhenReady(async () => {
+          let transaction: SceneApplyTransaction | null = null;
           try {
             const { scene } = payload as { scene: Scene };
             if (!scene || !scene.sourceStreams || scene.sourceStreams.length === 0) {
@@ -363,7 +408,8 @@ export default defineBackground(() => {
               return;
             }
 
-            // 1. Prepare Target Tab
+            transaction = createSceneApplyTransaction();
+
             let targetTabId = await findTabByUrl(scene.targetStream.roomUrl);
             if (!targetTabId) {
               const tab = await browser.tabs.create({
@@ -371,18 +417,20 @@ export default defineBackground(() => {
                 active: true,
               });
               targetTabId = tab.id!;
+              transaction.createdTabIds.add(targetTabId);
             } else {
               await browser.tabs.update(targetTabId, { active: true });
             }
             await waitForTabComplete(targetTabId);
+            const targetReady = await waitForTabMessageReady(targetTabId, {
+              type: 'GET_VIEWPORT_SIZE',
+            });
+            if (!targetReady) {
+              throw new Error('Target tab content script not ready');
+            }
 
-            // Small delay to ensure content script is ready
-            await new Promise((r) => setTimeout(r, 1000));
-
-            // 2. Prepare Source Tabs
-            const sourceTabMap = new Map<string, number>(); // roomId -> tabId
+            const sourceTabMap = new Map<string, number>();
             for (const stream of scene.sourceStreams) {
-              // Skip if same as target
               if (stream.roomUrl === scene.targetStream.roomUrl) {
                 sourceTabMap.set(stream.roomId, targetTabId);
                 continue;
@@ -390,22 +438,27 @@ export default defineBackground(() => {
 
               let sourceTabId = await findTabByUrl(stream.roomUrl);
               if (!sourceTabId) {
-                // Create in background
                 const tab = await browser.tabs.create({ url: stream.roomUrl, active: false });
                 sourceTabId = tab.id!;
+                transaction.createdTabIds.add(sourceTabId);
               }
               sourceTabMap.set(stream.roomId, sourceTabId);
             }
 
-            // Wait for all source tabs
             const uniqueSourceTabs = Array.from(new Set(sourceTabMap.values()));
             await Promise.all(uniqueSourceTabs.map((id) => waitForTabComplete(id)));
+            const sourceReadyStates = await Promise.all(
+              uniqueSourceTabs.map((id) =>
+                waitForTabMessageReady(id, {
+                  type: 'CHECK_PLATFORM',
+                })
+              )
+            );
+            if (sourceReadyStates.some((ready) => !ready)) {
+              throw new Error('One or more source tabs are not ready');
+            }
 
-            // Small delay for content scripts
-            await new Promise((r) => setTimeout(r, 1000));
-
-            // 3. Get viewport size from target tab
-            let viewport = { width: 1920, height: 1080 }; // Default fallback
+            let viewport = { width: 1920, height: 1080 };
             try {
               const dims = (await browser.tabs.sendMessage(targetTabId, {
                 type: 'GET_VIEWPORT_SIZE',
@@ -418,25 +471,27 @@ export default defineBackground(() => {
               console.warn('[Party Stream] Could not get viewport size, using default');
             }
 
-            // 4. Deploy each stream
             const results: { stream: string; success: boolean; error?: string }[] = [];
 
-            // ok
             for (const stream of scene.sourceStreams) {
               const sourceTabId = sourceTabMap.get(stream.roomId);
               if (!sourceTabId) {
                 console.error('[Party Stream] No tab found for roomId:', stream.roomId);
                 results.push({ stream: stream.streamerName, success: false, error: 'No tab' });
-                continue;
+                await rollbackSceneApply(transaction);
+                sendResponse({
+                  success: false,
+                  error: `Scene apply rolled back after failure on ${stream.streamerName}`,
+                  results,
+                  rolledBack: true,
+                });
+                return;
               }
 
               try {
-                // Activate source tab briefly to ensure video is rendered
-                // Background tabs don't render video until activated
                 await browser.tabs.update(sourceTabId, { active: true });
-                await new Promise((r) => setTimeout(r, 3000)); // Wait for video to start
+                await new Promise((r) => setTimeout(r, 1200));
 
-                // Check if platform is supported
                 const check = (await browser.tabs.sendMessage(sourceTabId, {
                   type: 'CHECK_PLATFORM',
                 })) as { isSupported?: boolean };
@@ -447,10 +502,9 @@ export default defineBackground(() => {
                     success: false,
                     error: 'Not supported',
                   });
-                  continue;
+                  throw new Error(`Platform unsupported for ${stream.streamerName}`);
                 }
 
-                // Use region directly from scene data (already in correct format)
                 const pixelRegion = {
                   x: stream.region.x,
                   y: stream.region.y,
@@ -477,20 +531,23 @@ export default defineBackground(() => {
                   volume: stream.volume,
                 };
                 pendingCaptures.set(captureId, pending);
+                transaction.pendingCaptureIds.add(captureId);
+                scheduleRuntimeStatePersist();
+                scheduleRuntimeStateBroadcast();
 
-                // Deploy using the existing handler
                 const deployResult = await handleDeployCapture(captureId, targetTabId);
 
                 if (deployResult.success) {
-                  // Update position and size after deployment
+                  transaction.pendingCaptureIds.delete(captureId);
+                  if (deployResult.pipId) {
+                    transaction.deployedPipIds.add(deployResult.pipId);
+                  }
                   const pos = fromPercentagePosition(
                     stream.position,
                     viewport.width,
                     viewport.height
                   );
 
-                  // Calculate window size maintaining region aspect ratio
-                  // Use the width from saved percentage, but calculate height from stored aspect ratio
                   const savedWidth = Math.round(
                     (parseFloat(stream.size.width) / 100) * viewport.width
                   );
@@ -498,7 +555,6 @@ export default defineBackground(() => {
                   const calculatedHeight = Math.round(savedWidth / regionAspectRatio);
                   const size = { width: savedWidth, height: calculatedHeight };
 
-                  // Find the newly created window
                   const windows = windowManager.getWindows();
                   const newWindow = windows.find((w: PipWindow) => w.captureId === captureId);
                   if (newWindow) {
@@ -531,34 +587,70 @@ export default defineBackground(() => {
                     success: false,
                     error: deployResult.error,
                   });
+                  throw new Error(deployResult.error || `Failed to deploy ${stream.streamerName}`);
                 }
 
-                // Small delay between deployments
                 await new Promise((r) => setTimeout(r, 300));
               } catch (e) {
                 console.error(`Failed to deploy stream ${stream.streamerName}:`, e);
-                results.push({ stream: stream.streamerName, success: false, error: String(e) });
+                const lastResult = results[results.length - 1];
+                if (
+                  !lastResult ||
+                  lastResult.stream !== stream.streamerName ||
+                  lastResult.success
+                ) {
+                  results.push({ stream: stream.streamerName, success: false, error: String(e) });
+                }
+                await rollbackSceneApply(transaction);
+                sendResponse({
+                  success: false,
+                  error: `Scene apply rolled back after failure on ${stream.streamerName}`,
+                  results,
+                  rolledBack: true,
+                });
+                return;
               }
             }
 
-            // ok
-
-            // Switch back to target tab
             await browser.tabs.update(targetTabId, { active: true });
 
             sendResponse({ success: true, results });
           } catch (e) {
             console.error('[Party Stream] Failed to apply scene:', e);
+            if (transaction) {
+              await rollbackSceneApply(transaction);
+            }
             sendResponse({ success: false, error: String(e) });
           }
-        })();
+        });
         return true;
     }
   });
 
   // ===== Handler Functions =====
 
-  function handleRegionSelected(
+  async function rollbackSceneApply(transaction: SceneApplyTransaction) {
+    for (const captureId of transaction.pendingCaptureIds) {
+      pendingCaptures.delete(captureId);
+    }
+
+    for (const pipId of Array.from(transaction.deployedPipIds).reverse()) {
+      await handleClosePip(pipId);
+    }
+
+    for (const tabId of transaction.createdTabIds) {
+      try {
+        await browser.tabs.remove(tabId);
+      } catch {
+        // Ignore tabs already closed by the user or rollback side effects.
+      }
+    }
+
+    scheduleRuntimeStatePersist();
+    scheduleRuntimeStateBroadcast();
+  }
+
+  async function handleRegionSelected(
     payload: { region: CaptureRegion; streamerInfo: StreamerInfo },
     sourceTabId?: number
   ) {
@@ -579,7 +671,7 @@ export default defineBackground(() => {
       .getWindows()
       .filter((w: PipWindow) => w.sourceTabId === sourceTabId);
     for (const existingWindow of existingWindows) {
-      handleClosePip(existingWindow.id);
+      await handleClosePip(existingWindow.id);
     }
 
     const captureId = `capture-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -593,7 +685,8 @@ export default defineBackground(() => {
     };
 
     pendingCaptures.set(captureId, pendingCapture);
-    // ok
+    scheduleRuntimeStatePersist();
+    scheduleRuntimeStateBroadcast();
   }
 
   async function handleDeployCapture(captureId: string, targetTabId?: number) {
@@ -642,10 +735,19 @@ export default defineBackground(() => {
     const currentCount = windowManager.getWindowCount();
     const position = windowManager.getGridPosition(currentCount, viewport, windowSize);
 
+    let sourceTabMutedBeforeDeploy = false;
+    try {
+      const sourceTab = await browser.tabs.get(pending.sourceTabId);
+      sourceTabMutedBeforeDeploy = sourceTab.mutedInfo?.muted ?? false;
+    } catch {
+      // Keep default if the tab disappears between selection and deploy.
+    }
+
     const pipWindow = windowManager.addWindow({
       captureId,
       sourceTabId: pending.sourceTabId,
       targetTabId,
+      sourceTabMutedBeforeDeploy,
       streamerInfo: pending.streamerInfo,
       region: pending.region,
       position,
@@ -678,11 +780,16 @@ export default defineBackground(() => {
     } catch (error) {
       console.error('[Party Stream] Cannot connect to source tab:', error);
       windowManager.removeWindow(pipWindow.id);
+      browser.tabs
+        .update(pending.sourceTabId, { muted: sourceTabMutedBeforeDeploy })
+        .catch(() => {});
       return { success: false, error: 'Cannot connect to source tab (refresh maybe?)' };
     }
 
     // Remove pending state after successful stream request
     pendingCaptures.delete(captureId);
+    scheduleRuntimeStatePersist();
+    scheduleRuntimeStateBroadcast();
 
     // 2. Notify target tab to prepare for reception (PREPARE_PIP_RECEIVER)
     try {
@@ -693,7 +800,9 @@ export default defineBackground(() => {
           captureId,
         },
       });
-      return { success: true };
+      scheduleRuntimeStatePersist();
+      scheduleRuntimeStateBroadcast();
+      return { success: true, pipId: pipWindow.id };
     } catch (error) {
       console.error('[Party Stream] Failed to send message, attempting injection:', error);
       // Fallback: Attempt to inject content script
@@ -711,18 +820,25 @@ export default defineBackground(() => {
             captureId,
           },
         });
-        return { success: true };
+        scheduleRuntimeStatePersist();
+        scheduleRuntimeStateBroadcast();
+        return { success: true, pipId: pipWindow.id };
       } catch (injectError) {
         console.error('[Party Stream] Injection failed:', injectError);
         // Complete failure, rollback
         pendingCaptures.set(captureId, pending);
         windowManager.removeWindow(pipWindow.id);
+        browser.tabs
+          .update(pending.sourceTabId, { muted: sourceTabMutedBeforeDeploy })
+          .catch(() => {});
+        scheduleRuntimeStatePersist();
+        scheduleRuntimeStateBroadcast();
         return { success: false, error: 'Cannot connect to target tab' };
       }
     }
   }
 
-  function handleClosePip(pipId: string) {
+  async function handleClosePip(pipId: string) {
     const windows = windowManager.getWindows();
     const pipWindow = windows.find((w: PipWindow) => w.id === pipId);
     const targetTabId = pipWindow?.targetTabId;
@@ -759,13 +875,18 @@ export default defineBackground(() => {
     if (sourceTabId) {
       const remaining = windowManager.getWindows().filter((w) => w.sourceTabId === sourceTabId);
       if (remaining.length === 0) {
-        browser.tabs.update(sourceTabId, { muted: false }).catch(() => {});
+        browser.tabs
+          .update(sourceTabId, { muted: pipWindow?.sourceTabMutedBeforeDeploy ?? false })
+          .catch(() => {});
       }
     }
 
     if (targetTabId) {
-      broadcastWindowsUpdate(targetTabId);
+      await broadcastWindowsUpdate(targetTabId);
     }
+
+    scheduleRuntimeStatePersist();
+    scheduleRuntimeStateBroadcast();
   }
 
   function handleToggleMute(pipId: string) {
@@ -800,7 +921,7 @@ export default defineBackground(() => {
     }
   }
 
-  function handleRestorePendingCapture(pipId: string) {
+  async function handleRestorePendingCapture(pipId: string) {
     const windows = windowManager.getWindows();
     const pipWindow = windows.find((w: PipWindow) => w.id === pipId);
 
@@ -812,12 +933,15 @@ export default defineBackground(() => {
         region: pipWindow.region,
         streamerInfo: pipWindow.streamerInfo,
         createdAt: Date.now(),
+        volume: pipWindow.volume,
       };
 
       pendingCaptures.set(captureId, pendingCapture);
 
       // Close the window after restoring to pending
-      handleClosePip(pipId);
+      await handleClosePip(pipId);
+      scheduleRuntimeStatePersist();
+      scheduleRuntimeStateBroadcast();
     }
   }
 
@@ -833,8 +957,11 @@ export default defineBackground(() => {
     const windows = windowManager.getWindows();
     windows.forEach((w: PipWindow) => {
       if (w.sourceTabId === tabId || w.targetTabId === tabId) {
-        handleClosePip(w.id);
+        void handleClosePip(w.id);
       }
     });
+
+    scheduleRuntimeStatePersist();
+    scheduleRuntimeStateBroadcast();
   });
 });
