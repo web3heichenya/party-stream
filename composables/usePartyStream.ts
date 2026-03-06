@@ -1,18 +1,8 @@
 import { ref, computed } from 'vue';
-import type { PipWindow, StreamerInfo, CaptureRegion } from '@/types';
+import type { PipWindow, StreamerInfo } from '@/types';
 import type { Scene, SceneStream } from '@/types/scene';
+import type { PendingCapture } from '@/types/runtime';
 import { generateSceneId } from '@/services/scene-manager';
-
-// Pending Capture Type
-export interface PendingCapture {
-  id: string;
-  sourceTabId: number;
-  region: CaptureRegion;
-  streamerInfo: StreamerInfo;
-  createdAt: number;
-  volume?: number; // 0 means muted
-  tabMuted?: boolean; // Browser-level tab mute state for UI
-}
 
 import i18n from '@/entrypoints/popup/i18n';
 
@@ -57,7 +47,8 @@ async function loadWindows() {
 
 // Listen for updates from background
 browser.runtime.onMessage.addListener((message) => {
-  if (message.type === 'WINDOWS_UPDATED') {
+  if (message.type === 'WINDOWS_UPDATED' || message.type === 'RUNTIME_STATE_UPDATED') {
+    loadPendingCaptures();
     loadWindows();
   }
 });

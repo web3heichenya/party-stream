@@ -6,6 +6,7 @@
 import type { RegionSelectorResult } from '@/types';
 import { getStreamerInfo } from '@/services/info-capture/factory';
 import { findMainVideoElement } from '@/services/dom-capture';
+import { ensureOverlayRoot, findOverlayRoot } from '@/components/overlay-root';
 
 // Re-export for backward compatibility
 export type { RegionSelectorResult };
@@ -27,8 +28,11 @@ export function createRegionSelector(
   options: RegionSelectorOptions = {}
 ): Promise<RegionSelectorResult | null> {
   return new Promise((resolve) => {
+    destroyRegionSelector();
+
     const streamerInfo = getStreamerInfo();
     const { i18n } = options;
+    const overlayRoot = ensureOverlayRoot();
 
     // ===== Video Bounds Detection =====
     const videoEl = findMainVideoElement();
@@ -224,7 +228,7 @@ export function createRegionSelector(
     selectionBox.appendChild(toolbar);
     overlay.appendChild(selectionBox);
     overlay.appendChild(hint);
-    document.body.appendChild(overlay);
+    overlayRoot.appendChild(overlay);
 
     // ===== Logic Functions =====
 
@@ -468,6 +472,6 @@ export function createRegionSelector(
  * Destroy existing selector
  */
 export function destroyRegionSelector(): void {
-  const existing = document.querySelector('.ps-selector-overlay');
+  const existing = findOverlayRoot()?.querySelector('.ps-selector-overlay');
   existing?.remove();
 }

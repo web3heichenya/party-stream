@@ -4,15 +4,15 @@
  */
 
 import { createRegionSelector, destroyRegionSelector } from '@/components/region-selector';
+import { ensureOverlayRoot, moveOverlayHost } from '@/components/overlay-root';
 import i18n from '@/entrypoints/popup/i18n';
 import { createPipOverlay, updatePipOverlay, destroyPipOverlay } from '@/components/pip-overlay';
 import { isSupportedPlatform, getStreamerInfo } from '@/services/info-capture/factory';
 import { findMainVideoElement, captureVideoStream } from '@/services/dom-capture';
+import { getKeepaliveProfile, PARTY_STREAM_KEEPALIVE_EVENT } from '@/services/keepalive-profile';
 import { StreamSender, StreamReceiver } from '@/services/webrtc-streamer';
 import { SUPPORTED_PLATFORM_PATTERNS } from '@/lib/platforms';
 import type { CaptureRegion, PipWindow } from '@/types';
-
-import '@/assets/styles/content.css';
 
 export default defineContentScript({
   matches: [...SUPPORTED_PLATFORM_PATTERNS],
@@ -20,6 +20,7 @@ export default defineContentScript({
 
   main() {
     // Keep logs quiet by default; warn/error are still surfaced.
+    const overlayRoot = ensureOverlayRoot();
     const pipContainers = new Map<string, HTMLElement>();
     const pipRegions = new Map<string, CaptureRegion>(); // Store latest crop region for each PiP
     const pipVolumes = new Map<string, number>(); // Store latest volume (0-100) for each PiP
@@ -29,6 +30,8 @@ export default defineContentScript({
 
     // Track muted state for each sender's track (captureId -> isMuted)
     const senderTrackMuted = new Map<string, boolean>();
+    const keepaliveProfile = getKeepaliveProfile(getStreamerInfo().platform);
+    let keepaliveEnabled = false;
 
     function safeRuntimeSendMessage(message: unknown) {
       try {
@@ -42,22 +45,33 @@ export default defineContentScript({
       }
     }
 
+    function syncKeepalive() {
+      if (!keepaliveProfile.enabled) return;
+
+      const shouldEnable = activeSenders.size > 0;
+      if (shouldEnable === keepaliveEnabled) return;
+
+      keepaliveEnabled = shouldEnable;
+      window.dispatchEvent(
+        new CustomEvent(PARTY_STREAM_KEEPALIVE_EVENT, {
+          detail: { active: shouldEnable },
+        })
+      );
+    }
+
+    window.addEventListener('pagehide', () => {
+      if (!keepaliveEnabled) return;
+      keepaliveEnabled = false;
+      window.dispatchEvent(
+        new CustomEvent(PARTY_STREAM_KEEPALIVE_EVENT, {
+          detail: { active: false },
+        })
+      );
+    });
+
     // ===== Fullscreen Change Handler (moved outside message listener) =====
     document.addEventListener('fullscreenchange', () => {
-      const fullscreenElement = document.fullscreenElement;
-      pipContainers.forEach((container) => {
-        if (fullscreenElement) {
-          // Enter fullscreen: Move PiP inside fullscreen element
-          fullscreenElement.appendChild(container);
-          // Ensure z-index is high enough
-          container.style.zIndex = '2147483647';
-        } else {
-          // Exit fullscreen: Move back to body
-          document.body.appendChild(container);
-          // Restore default z-index (remove inline style, use CSS class)
-          container.style.zIndex = '';
-        }
-      });
+      moveOverlayHost(document.fullscreenElement as HTMLElement | null);
     });
 
     // ===== Visibility Change Handler (auto-refresh muted tracks) =====
@@ -124,6 +138,7 @@ export default defineContentScript({
           if (sender) {
             sender.stop();
             activeSenders.delete(payload.captureId);
+            syncKeepalive();
           }
           senderTrackMuted.delete(payload.captureId);
           break;
@@ -341,7 +356,7 @@ export default defineContentScript({
 
       // Ensure video is playing before capture (prevents track muted in background tab)
       if (videoEl instanceof HTMLVideoElement && videoEl.paused) {
-        await videoEl.play().catch(() => { });
+        await videoEl.play().catch(() => {});
       }
 
       // --- Compute Corrected Region (Relative to video resolution) ---
@@ -423,6 +438,7 @@ export default defineContentScript({
       await sender.start(stream);
 
       activeSenders.set(payload.captureId, sender);
+      syncKeepalive();
     }
 
     // ===== Refresh Stream (Source Side) =====
@@ -463,7 +479,7 @@ export default defineContentScript({
 
       // Ensure video is playing
       if (videoEl instanceof HTMLVideoElement && videoEl.paused) {
-        await videoEl.play().catch(() => { });
+        await videoEl.play().catch(() => {});
       }
 
       // Fallback: re-capture stream if restart path failed.
@@ -550,7 +566,7 @@ export default defineContentScript({
       });
 
       pipContainers.set(pipWindow.id, container);
-      document.body.appendChild(container);
+      overlayRoot.appendChild(container);
 
       const receiver = new StreamReceiver(streamId, pipWindow.sourceTabId);
 
@@ -641,9 +657,9 @@ export default defineContentScript({
     // Show toast notification
     function showToast(message: string) {
       const toast = document.createElement('div');
+      toast.className = 'ps-toast';
       toast.textContent = message;
-      toast.style.cssText = `position: fixed; top: 20px; left: 50%; transform: translateX(-50%); padding: 10px 20px; background: rgba(0,0,0,0.75); color: white; border-radius: 20px; z-index: 2147483647; font-size: 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.2); backdrop-filter: none; pointer-events: none;`;
-      document.body.appendChild(toast);
+      overlayRoot.appendChild(toast);
       setTimeout(() => toast.remove(), 3000);
     }
     function showSuccess(msg: string) {

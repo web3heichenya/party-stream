@@ -16,6 +16,7 @@ export interface PipWindow {
   captureId: string;
   sourceTabId: number;
   targetTabId: number;
+  sourceTabMutedBeforeDeploy?: boolean;
   streamerInfo: StreamerInfo;
   region: CaptureRegion;
   position: { x: number; y: number };
