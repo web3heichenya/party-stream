@@ -1,7 +1,5 @@
 import { defineConfig } from 'wxt';
 import tailwindcss from '@tailwindcss/vite';
-import { SUPPORTED_PLATFORM_PATTERNS } from './lib/platforms';
-
 // See https://wxt.dev/api/config.html
 export default defineConfig({
   modules: ['@wxt-dev/module-vue'],
@@ -19,9 +17,9 @@ export default defineConfig({
     default_locale: 'zh_CN',
     name: '__MSG_appName__',
     description: '__MSG_appDesc__',
-    version: '1.3.1',
+    version: '1.3.5',
     permissions: ['activeTab', 'scripting', 'storage'],
-    host_permissions: [...SUPPORTED_PLATFORM_PATTERNS],
+    host_permissions: ['<all_urls>'],
     action: {
       default_icon: 'logo.png',
     },
@@ -32,5 +30,11 @@ export default defineConfig({
       '96': 'logo.png',
       '128': 'logo.png',
     },
+    web_accessible_resources: [
+      {
+        resources: ['logo-small.png'],
+        matches: ['<all_urls>'],
+      },
+    ],
   },
 });

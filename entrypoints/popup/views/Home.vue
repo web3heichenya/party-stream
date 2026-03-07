@@ -70,38 +70,32 @@ const handleScroll = (e: Event) => {
       class="absolute top-0 left-0 right-0 z-50 px-5 py-3 flex items-center justify-between border-b"
       :class="isScrolled ? 'bg-background border-border' : 'bg-transparent border-transparent'"
     >
-      <!-- Logo + Name -->
-      <div class="flex items-center gap-3">
-        <img src="/logo.png" alt="PartyStream" class="w-8 h-8 rounded-full shadow-sm" />
-        <h1 class="text-lg font-bold text-foreground drop-shadow-sm">{{ t('app.title') }}</h1>
+      <!-- Left: Platform Status -->
+      <div
+        class="w-9 h-9 rounded-full glass-panel card-shadow flex items-center justify-center relative group"
+        :title="platformStatus.isActive ? 'Supported Platform' : 'No supported platform detected'"
+      >
+        <!-- Active: Platform Logo -->
+        <img
+          v-if="platformStatus.isActive && getPlatformIcon(platformStatus.platform)"
+          :src="getPlatformIcon(platformStatus.platform)"
+          class="w-5 h-5 object-contain"
+        />
+        <!-- Active: Fallback (check) if no icon -->
+        <span v-else-if="platformStatus.isActive" class="text-green-500 text-lg">✓</span>
+
+        <!-- Inactive: Unlink Icon -->
+        <Unlink v-else class="w-4 h-4 text-muted-foreground" />
+
+        <!-- Indicator Dot -->
+        <span
+          class="absolute top-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-white"
+          :class="platformStatus.isActive ? 'bg-green-500' : 'bg-red-400'"
+        ></span>
       </div>
 
-      <!-- Right: Status + Settings -->
+      <!-- Right: Scenes + Settings -->
       <div class="flex items-center gap-2">
-        <!-- Status Circle -->
-        <div
-          class="w-9 h-9 rounded-full glass-panel card-shadow flex items-center justify-center relative group"
-          :title="platformStatus.isActive ? 'Supported Platform' : 'No supported platform detected'"
-        >
-          <!-- Active: Platform Logo -->
-          <img
-            v-if="platformStatus.isActive && getPlatformIcon(platformStatus.platform)"
-            :src="getPlatformIcon(platformStatus.platform)"
-            class="w-5 h-5 object-contain"
-          />
-          <!-- Active: Fallback (check) if no icon -->
-          <span v-else-if="platformStatus.isActive" class="text-green-500 text-lg">✓</span>
-
-          <!-- Inactive: Unlink Icon -->
-          <Unlink v-else class="w-4 h-4 text-muted-foreground" />
-
-          <!-- Indicator Dot -->
-          <span
-            class="absolute top-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-white"
-            :class="platformStatus.isActive ? 'bg-green-500' : 'bg-red-400'"
-          ></span>
-        </div>
-
         <!-- Scenes Button -->
         <button
           class="w-9 h-9 rounded-full glass-panel card-shadow flex items-center justify-center text-muted-foreground hover:text-primary transition-colors"

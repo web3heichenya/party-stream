@@ -2,8 +2,12 @@
 import { ref, watch, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
-import { ArrowLeft, Monitor, Moon, Sun } from 'lucide-vue-next';
+import { ArrowLeft, Monitor, Moon, Sun, Video } from 'lucide-vue-next';
 import Layout from '@/components/ui/Layout.vue';
+import {
+  DEFAULT_VIDEO_QUICK_ACTIONS_ENABLED,
+  VIDEO_QUICK_ACTIONS_STORAGE_KEY,
+} from '@/lib/settings';
 import { PLATFORM_LABELS } from '@/lib/platforms';
 import { getPlatformIcon } from '@/lib/utils';
 
@@ -26,6 +30,7 @@ const version = browser.runtime.getManifest().version;
 const currentTheme = ref<string>(localStorage.getItem('theme') || 'system');
 const currentLang = ref<string>(localStorage.getItem('lang') || locale.value);
 const currentQuality = ref<number>(20_000_000); // Default Ultra
+const quickActionsEnabled = ref<boolean>(DEFAULT_VIDEO_QUICK_ACTIONS_ENABLED);
 
 // Theme Logic
 function applyTheme(theme: string) {
@@ -62,6 +67,12 @@ function setQuality(bitrate: number) {
   });
 }
 
+watch(quickActionsEnabled, (val) => {
+  browser.storage.local.set({ [VIDEO_QUICK_ACTIONS_STORAGE_KEY]: val }).catch((err) => {
+    console.error('Failed to save quick action settings:', err);
+  });
+});
+
 onMounted(async () => {
   // Sync state
   if (localStorage.getItem('lang')) {
@@ -72,10 +83,18 @@ onMounted(async () => {
 
   // Load Quality
   try {
-    const result = await browser.storage.local.get('videoBitrate');
+    const result = await browser.storage.local.get([
+      'videoBitrate',
+      VIDEO_QUICK_ACTIONS_STORAGE_KEY,
+    ]);
     if (result.videoBitrate && typeof result.videoBitrate === 'number') {
       currentQuality.value = result.videoBitrate;
     }
+    const quickActionsValue = result[VIDEO_QUICK_ACTIONS_STORAGE_KEY];
+    quickActionsEnabled.value =
+      typeof quickActionsValue === 'boolean'
+        ? quickActionsValue
+        : DEFAULT_VIDEO_QUICK_ACTIONS_ENABLED;
   } catch (e) {
     console.warn('Failed to load quality settings', e);
   }
@@ -191,6 +210,39 @@ onMounted(async () => {
             </button>
           </div>
         </div>
+      </section>
+
+      <section>
+        <h2 class="text-xs font-bold text-muted-foreground uppercase tracking-widest mb-4 ml-1">
+          {{ t('settings.quickActions') }}
+        </h2>
+        <button
+          class="w-full flex items-center justify-between gap-4 rounded-xl border border-white/5 bg-secondary/50 px-4 py-4 text-left transition-colors hover:bg-secondary/70"
+          @click="quickActionsEnabled = !quickActionsEnabled"
+        >
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-full bg-background/80 flex items-center justify-center">
+              <Video class="w-4 h-4 text-primary" />
+            </div>
+            <div class="min-w-0">
+              <div class="text-sm font-semibold text-foreground">
+                {{ t('settings.quickActions') }}
+              </div>
+              <div class="text-xs text-muted-foreground mt-1">
+                {{ t('settings.quickActionsDesc') }}
+              </div>
+            </div>
+          </div>
+          <div
+            class="relative h-6 w-11 rounded-full transition-colors"
+            :class="quickActionsEnabled ? 'bg-primary' : 'bg-border'"
+          >
+            <span
+              class="absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform"
+              :class="quickActionsEnabled ? 'translate-x-5' : 'translate-x-0.5'"
+            ></span>
+          </div>
+        </button>
       </section>
     </div>
 

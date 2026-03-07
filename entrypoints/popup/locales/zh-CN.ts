@@ -19,9 +19,19 @@ export default {
     deployError: '部署过程中发生错误',
     dragToSelect: '拖拽以选择直播区域',
     regionSelectedSuccess: '区域已选择，请切换到目标页面进行部署',
+    pendingAddedSuccess: '已加入待部署，请切换到目标页面进行部署',
+    nativePipUnsupported: '当前浏览器不支持原生小窗播放',
+    nativePipDisabled: '当前视频不允许原生小窗播放',
+    nativePipVideoUnavailable: '当前视频已不可用，请重试',
+    nativePipFailed: '原生小窗播放启动失败',
   },
   actions: {
     deploy: '部署',
+    nativePip: '原生小窗播放',
+    float: '添加到待部署',
+    selectRegion: '选区添加到待部署',
+    deployHere: '部署到此页',
+    hideForPage: '本页隐藏快捷按钮',
     remove: '移除',
     mute: '静音',
     unmute: '取消静音',
@@ -54,6 +64,8 @@ export default {
   },
   settings: {
     title: '设置',
+    quickActions: '页面内快捷操作',
+    quickActionsDesc: '在网页视频上悬停显示快捷入口',
     theme: '主题',
     language: '语言',
     themes: {

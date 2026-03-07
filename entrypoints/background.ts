@@ -137,6 +137,18 @@ export default defineBackground(() => {
         });
         return true;
 
+      case 'GET_QUICK_ACTION_STATE':
+        runWhenReady(async () => {
+          const currentTabId = sender.tab?.id;
+          const deployableCount = currentTabId
+            ? Array.from(pendingCaptures.values()).filter(
+                (capture) => capture.sourceTabId !== currentTabId
+              ).length
+            : 0;
+          sendResponse({ deployableCount });
+        });
+        return true;
+
       case 'TOGGLE_PENDING_MUTE':
         runWhenReady(async () => {
           try {
@@ -156,6 +168,39 @@ export default defineBackground(() => {
         runWhenReady(async () => {
           const result = await handleDeployCapture(payload.captureId, payload.targetTabId);
           sendResponse(result);
+        });
+        return true;
+
+      case 'CREATE_PENDING_CAPTURE':
+        runWhenReady(async () => {
+          const result = await createPendingCapture(payload, sender.tab?.id);
+          sendResponse(result);
+        });
+        return true;
+
+      case 'DEPLOY_ALL_PENDING_TO_CURRENT_TAB':
+        runWhenReady(async () => {
+          const targetTabId = sender.tab?.id;
+          if (!targetTabId) {
+            sendResponse({ success: false, error: 'Target tab missing' });
+            return;
+          }
+
+          const deployable = Array.from(pendingCaptures.values()).filter(
+            (capture) => capture.sourceTabId !== targetTabId
+          );
+
+          const results = [];
+          for (const capture of deployable) {
+            const result = await handleDeployCapture(capture.id, targetTabId);
+            results.push({ captureId: capture.id, ...result });
+          }
+
+          sendResponse({
+            success: results.every((item) => item.success),
+            deployedCount: results.filter((item) => item.success).length,
+            results,
+          });
         });
         return true;
 
@@ -650,23 +695,26 @@ export default defineBackground(() => {
     scheduleRuntimeStateBroadcast();
   }
 
-  async function handleRegionSelected(
-    payload: { region: CaptureRegion; streamerInfo: StreamerInfo },
+  async function createPendingCapture(
+    payload: {
+      region: CaptureRegion;
+      streamerInfo: StreamerInfo;
+      sourceElementId?: string;
+      sourceAspectRatio?: number;
+      volume?: number;
+    },
     sourceTabId?: number
   ) {
-    if (!sourceTabId) return;
+    if (!sourceTabId) {
+      return { success: false, error: 'Source tab missing' };
+    }
 
-    // Check if there's already a pending capture from this source tab
-    // If so, replace it instead of creating a duplicate
     for (const [existingId, existingCapture] of pendingCaptures) {
       if (existingCapture.sourceTabId === sourceTabId) {
         pendingCaptures.delete(existingId);
-        break;
       }
     }
 
-    // Check if there's already an active/deployed window from this source tab
-    // If so, close it before creating a new pending capture
     const existingWindows = windowManager
       .getWindows()
       .filter((w: PipWindow) => w.sourceTabId === sourceTabId);
@@ -679,17 +727,32 @@ export default defineBackground(() => {
     const pendingCapture: PendingCapture = {
       id: captureId,
       sourceTabId,
+      sourceElementId: payload.sourceElementId,
+      sourceAspectRatio: payload.sourceAspectRatio,
       region: payload.region,
       streamerInfo: payload.streamerInfo,
       createdAt: Date.now(),
+      volume: payload.volume,
     };
 
     pendingCaptures.set(captureId, pendingCapture);
     scheduleRuntimeStatePersist();
     scheduleRuntimeStateBroadcast();
+    return { success: true, captureId };
   }
 
-  async function handleDeployCapture(captureId: string, targetTabId?: number) {
+  async function handleRegionSelected(
+    payload: { region: CaptureRegion; streamerInfo: StreamerInfo },
+    sourceTabId?: number
+  ) {
+    await createPendingCapture(payload, sourceTabId);
+  }
+
+  async function handleDeployCapture(
+    captureId: string,
+    targetTabId?: number,
+    options?: { allowSameTabTarget?: boolean }
+  ) {
     if (!targetTabId) {
       return { success: false, error: 'Target invalid' };
     }
@@ -699,8 +762,8 @@ export default defineBackground(() => {
       return { success: false, error: 'Capture not found' };
     }
 
-    // Prevent deploying to the same tab where capture was made
-    if (targetTabId === pending.sourceTabId) {
+    const isSameTabDeployment = targetTabId === pending.sourceTabId;
+    if (isSameTabDeployment && !options?.allowSameTabTarget) {
       return { success: false, error: 'Cannot deploy to source tab' };
     }
 
@@ -712,7 +775,10 @@ export default defineBackground(() => {
     const initialVolume = pending.volume ?? 0;
 
     // Calculate window size based on region aspect ratio
-    const regionAspectRatio = pending.region.width / pending.region.height;
+    const regionAspectRatio =
+      pending.sourceAspectRatio && pending.sourceAspectRatio > 0
+        ? pending.sourceAspectRatio
+        : pending.region.width / pending.region.height;
     const baseWidth = 400; // Base width for PiP window
     const calculatedHeight = Math.round(baseWidth / regionAspectRatio);
     const windowSize = { width: baseWidth, height: calculatedHeight };
@@ -748,6 +814,8 @@ export default defineBackground(() => {
       sourceTabId: pending.sourceTabId,
       targetTabId,
       sourceTabMutedBeforeDeploy,
+      sourceElementId: pending.sourceElementId,
+      sourceAspectRatio: pending.sourceAspectRatio,
       streamerInfo: pending.streamerInfo,
       region: pending.region,
       position,
@@ -762,9 +830,11 @@ export default defineBackground(() => {
 
     // Auto-mute source tab to prevent double audio (User will hear audio in PiP).
     // Note: Huya refresh audio can break under browser-mute; refresh logic keeps old audio track to mitigate.
-    browser.tabs.update(pending.sourceTabId, { muted: true }).catch((e) => {
-      console.warn('[Party Stream] Failed to auto-mute source tab:', e);
-    });
+    if (!isSameTabDeployment) {
+      browser.tabs.update(pending.sourceTabId, { muted: true }).catch((e) => {
+        console.warn('[Party Stream] Failed to auto-mute source tab:', e);
+      });
+    }
 
     // 1. Notify source tab to start streaming (WebRTC Offer)
     try {
@@ -775,6 +845,7 @@ export default defineBackground(() => {
           captureId,
           region: pending.region,
           pipId: pipWindow.id,
+          sourceElementId: pending.sourceElementId,
         },
       });
     } catch (error) {
@@ -872,7 +943,7 @@ export default defineBackground(() => {
     windowManager.removeWindow(pipId);
 
     // If this source tab has no other PiP windows, restore mute state
-    if (sourceTabId) {
+    if (sourceTabId && sourceTabId !== targetTabId) {
       const remaining = windowManager.getWindows().filter((w) => w.sourceTabId === sourceTabId);
       if (remaining.length === 0) {
         browser.tabs
@@ -930,6 +1001,8 @@ export default defineBackground(() => {
       const pendingCapture: PendingCapture = {
         id: captureId,
         sourceTabId: pipWindow.sourceTabId,
+        sourceElementId: pipWindow.sourceElementId,
+        sourceAspectRatio: pipWindow.sourceAspectRatio,
         region: pipWindow.region,
         streamerInfo: pipWindow.streamerInfo,
         createdAt: Date.now(),

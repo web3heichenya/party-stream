@@ -17,6 +17,8 @@ export interface PipWindow {
   sourceTabId: number;
   targetTabId: number;
   sourceTabMutedBeforeDeploy?: boolean;
+  sourceElementId?: string;
+  sourceAspectRatio?: number;
   streamerInfo: StreamerInfo;
   region: CaptureRegion;
   position: { x: number; y: number };
@@ -48,6 +50,19 @@ export interface StreamerInfo {
   roomUrl: string;
   avatar?: string;
   category?: string;
+}
+
+export interface GenericMediaInfo {
+  platformLabel: string;
+  streamerName: string;
+  roomUrl: string;
+}
+
+export interface VideoQuickActionTarget {
+  id: string;
+  aspectRatio: number;
+  rect: { top: number; left: number; width: number; height: number };
+  mediaInfo: GenericMediaInfo;
 }
 
 // ============ Video Capture Types ============
