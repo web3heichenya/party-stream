@@ -7,15 +7,20 @@ import { createRegionSelector, destroyRegionSelector } from '@/components/region
 import { ensureOverlayRoot, moveOverlayHost } from '@/components/overlay-root';
 import i18n from '@/entrypoints/popup/i18n';
 import { createPipOverlay, updatePipOverlay, destroyPipOverlay } from '@/components/pip-overlay';
+import { DEFAULT_VIDEO_QUICK_ACTIONS_ENABLED, getVideoQuickActionsEnabled } from '@/lib/settings';
 import { isSupportedPlatform, getStreamerInfo } from '@/services/info-capture/factory';
 import { findMainVideoElement, captureVideoStream } from '@/services/dom-capture';
 import { getKeepaliveProfile, PARTY_STREAM_KEEPALIVE_EVENT } from '@/services/keepalive-profile';
+import {
+  isNativePictureInPictureSupported,
+  openNativePictureInPicture,
+} from '@/services/native-pip';
+import { findQuickActionVideoById, initVideoQuickActions } from '@/services/video-quick-actions';
 import { StreamSender, StreamReceiver } from '@/services/webrtc-streamer';
-import { SUPPORTED_PLATFORM_PATTERNS } from '@/lib/platforms';
-import type { CaptureRegion, PipWindow } from '@/types';
+import type { CaptureRegion, GenericMediaInfo, PipWindow } from '@/types';
 
 export default defineContentScript({
-  matches: [...SUPPORTED_PLATFORM_PATTERNS],
+  matches: ['<all_urls>'],
   allFrames: false, // Support iframe
 
   main() {
@@ -27,6 +32,7 @@ export default defineContentScript({
     const pipStreamIds = new Map<string, string>(); // pipId -> captureId(streamId), for receiver cleanup
     const activeSenders = new Map<string, StreamSender>();
     const activeReceivers = new Map<string, StreamReceiver>();
+    const captureElementIds = new Map<string, string>();
 
     // Track muted state for each sender's track (captureId -> isMuted)
     const senderTrackMuted = new Map<string, boolean>();
@@ -43,6 +49,44 @@ export default defineContentScript({
         console.warn('[Party Stream] runtime.sendMessage threw (context invalidated?):', e);
         return Promise.resolve(undefined);
       }
+    }
+
+    function playVideoSafely(video: HTMLVideoElement) {
+      const expectedStream = video.srcObject;
+      video.play().catch((error) => {
+        if (error instanceof DOMException && error.name === 'AbortError') {
+          setTimeout(() => {
+            if (video.srcObject !== expectedStream) return;
+            video.play().catch((retryError) => {
+              if (!(retryError instanceof DOMException && retryError.name === 'AbortError')) {
+                console.warn('[Party Stream] Auto-play retry failed:', retryError);
+              }
+            });
+          }, 60);
+          return;
+        }
+        console.warn('[Party Stream] Auto-play failed:', error);
+      });
+    }
+
+    function resolveSourceElement(
+      sourceElementId?: string
+    ): HTMLVideoElement | HTMLCanvasElement | null {
+      if (sourceElementId) {
+        const targetVideo = findQuickActionVideoById(sourceElementId);
+        if (targetVideo) return targetVideo;
+      }
+      return findMainVideoElement();
+    }
+
+    function buildUnknownPlatformInfo(mediaInfo: GenericMediaInfo) {
+      return {
+        platform: 'unknown' as const,
+        platformLabel: mediaInfo.platformLabel,
+        roomId: mediaInfo.roomUrl,
+        streamerName: mediaInfo.streamerName,
+        roomUrl: mediaInfo.roomUrl,
+      };
     }
 
     function syncKeepalive() {
@@ -141,6 +185,7 @@ export default defineContentScript({
             syncKeepalive();
           }
           senderTrackMuted.delete(payload.captureId);
+          captureElementIds.delete(payload.captureId);
           break;
         }
 
@@ -236,6 +281,78 @@ export default defineContentScript({
           return true;
       }
     });
+
+    void (async () => {
+      const quickActionsEnabled =
+        (await getVideoQuickActionsEnabled().catch(() => DEFAULT_VIDEO_QUICK_ACTIONS_ENABLED)) ??
+        DEFAULT_VIDEO_QUICK_ACTIONS_ENABLED;
+
+      if (!quickActionsEnabled) return;
+
+      initVideoQuickActions({
+        labels: {
+          nativePip: i18n.global.t('actions.nativePip'),
+          float: i18n.global.t('actions.float'),
+          selectRegion: i18n.global.t('actions.selectRegion'),
+          deploy: i18n.global.t('actions.deployHere'),
+          hideForPage: i18n.global.t('actions.hideForPage'),
+        },
+        getState: async () => {
+          const quickState = await browser.runtime.sendMessage({ type: 'GET_QUICK_ACTION_STATE' });
+
+          return {
+            canNativePip: isNativePictureInPictureSupported(),
+            isSupported: isSupportedPlatform(),
+            deployableCount: quickState?.deployableCount || 0,
+          };
+        },
+        onNativePip: async (target) => {
+          const video = findQuickActionVideoById(target.id);
+          const result = await openNativePictureInPicture(video);
+          if (result.success) return;
+
+          if (result.reason === 'unsupported') {
+            showToast(i18n.global.t('home.nativePipUnsupported'));
+            return;
+          }
+
+          if (result.reason === 'disabled') {
+            showToast(i18n.global.t('home.nativePipDisabled'));
+            return;
+          }
+
+          if (result.reason === 'not-found') {
+            showToast(i18n.global.t('home.nativePipVideoUnavailable'));
+            return;
+          }
+
+          showToast(i18n.global.t('home.nativePipFailed'));
+        },
+        onFloat: async (target) => {
+          const info = isSupportedPlatform()
+            ? getStreamerInfo()
+            : buildUnknownPlatformInfo(target.mediaInfo);
+          const response = await browser.runtime.sendMessage({
+            type: 'CREATE_PENDING_CAPTURE',
+            payload: {
+              sourceElementId: target.id,
+              sourceAspectRatio: target.aspectRatio,
+              streamerInfo: info,
+              region: { x: 0, y: 0, width: 1, height: 1 },
+            },
+          });
+          if (response?.success) {
+            showSuccess(i18n.global.t('home.pendingAddedSuccess'));
+          }
+        },
+        onSelectRegion: async () => {
+          await showRegionSelector();
+        },
+        onDeploy: async () => {
+          await browser.runtime.sendMessage({ type: 'DEPLOY_ALL_PENDING_TO_CURRENT_TAB' });
+        },
+      });
+    })();
 
     // ===== Helper: Apply Video Cropping =====
     // region is now normalized coordinates (0-1 range)
@@ -337,6 +454,7 @@ export default defineContentScript({
       captureId: string;
       region: CaptureRegion;
       pipId: string;
+      sourceElementId?: string;
     }) {
       // Wait for video element with retry
       let videoEl: HTMLVideoElement | HTMLCanvasElement | null = null;
@@ -344,7 +462,7 @@ export default defineContentScript({
       const retryDelay = 500;
 
       for (let i = 0; i < maxRetries; i++) {
-        videoEl = findMainVideoElement();
+        videoEl = resolveSourceElement(payload.sourceElementId);
         if (videoEl) break;
         await new Promise((r) => setTimeout(r, retryDelay));
       }
@@ -438,6 +556,9 @@ export default defineContentScript({
       await sender.start(stream);
 
       activeSenders.set(payload.captureId, sender);
+      if (payload.sourceElementId) {
+        captureElementIds.set(payload.captureId, payload.sourceElementId);
+      }
       syncKeepalive();
     }
 
@@ -450,6 +571,8 @@ export default defineContentScript({
         return;
       }
 
+      const sourceElementId = captureElementIds.get(captureId);
+
       // renegotiate using existing local tracks first (no re-capture).
       // Re-capture on refresh is the main source of post-refresh silent-audio regressions.
       const restarted = await sender.restartPeerConnection();
@@ -460,7 +583,7 @@ export default defineContentScript({
       console.warn('[Party Stream] restartPeerConnection failed, falling back to recapture');
 
       // Re-find the video element
-      const videoEl = findMainVideoElement();
+      const videoEl = resolveSourceElement(sourceElementId);
       if (!videoEl) {
         console.error('[Party Stream] Video element not found during refresh');
         return;
@@ -608,7 +731,7 @@ export default defineContentScript({
             }
           };
 
-          video.play().catch((e) => console.warn('[Party Stream] Auto-play failed:', e));
+          playVideoSafely(video);
         }
       };
 

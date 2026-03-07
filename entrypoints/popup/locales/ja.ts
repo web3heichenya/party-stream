@@ -19,9 +19,19 @@ export default {
     deployError: '展開中にエラーが発生しました',
     dragToSelect: 'ドラッグして配信エリアを選択',
     regionSelectedSuccess: 'エリアが選択されました。ターゲットページに切り替えて展開してください',
+    pendingAddedSuccess: '待機中に追加されました。ターゲットページに切り替えて展開してください',
+    nativePipUnsupported: 'このブラウザはネイティブピクチャーインピクチャーに対応していません',
+    nativePipDisabled: 'この動画ではネイティブピクチャーインピクチャーを使用できません',
+    nativePipVideoUnavailable: 'この動画は利用できなくなりました。再試行してください',
+    nativePipFailed: 'ネイティブピクチャーインピクチャーの開始に失敗しました',
   },
   actions: {
     deploy: '展開',
+    nativePip: 'ネイティブPiP',
+    float: '待機中に追加',
+    selectRegion: '範囲を待機中に追加',
+    deployHere: 'このページに展開',
+    hideForPage: 'このページで非表示',
     remove: '削除',
     mute: 'ミュート',
     unmute: 'ミュート解除',
@@ -54,6 +64,8 @@ export default {
   },
   settings: {
     title: '設定',
+    quickActions: 'ページ内クイック操作',
+    quickActionsDesc: '有効な動画にホバーした時に Party Stream の操作を表示します',
     theme: 'テーマ',
     language: '言語',
     themes: {

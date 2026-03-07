@@ -19,9 +19,19 @@ export default {
     deployError: 'Error during deployment',
     dragToSelect: 'Drag to select stream area',
     regionSelectedSuccess: 'Region selected, please switch to target page to deploy',
+    pendingAddedSuccess: 'Added to pending, switch to a target page to deploy',
+    nativePipUnsupported: 'Native picture-in-picture is not supported in this browser',
+    nativePipDisabled: 'This video does not allow native picture-in-picture',
+    nativePipVideoUnavailable: 'This video is no longer available, please try again',
+    nativePipFailed: 'Failed to start native picture-in-picture',
   },
   actions: {
     deploy: 'Deploy',
+    nativePip: 'Native Picture-in-Picture',
+    float: 'Add to Pending',
+    selectRegion: 'Select Area to Pending',
+    deployHere: 'Deploy Here',
+    hideForPage: 'Hide on This Page',
     remove: 'Remove',
     mute: 'Mute',
     unmute: 'Unmute',
@@ -54,6 +64,8 @@ export default {
   },
   settings: {
     title: 'Settings',
+    quickActions: 'Inline Video Actions',
+    quickActionsDesc: 'Show shortcuts when hovering valid videos on web pages',
     theme: 'Theme',
     language: 'Language',
     themes: {

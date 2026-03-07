@@ -139,19 +139,26 @@ async function handleImport() {
   <Layout class="h-full relative overflow-hidden bg-background">
     <!-- Header -->
     <header
-      class="absolute top-0 left-0 right-0 z-50 px-4 py-3 flex items-center gap-3 border-b border-border bg-background"
+      class="absolute top-0 left-0 right-0 z-50 px-4 py-3 flex items-center justify-between border-b bg-background/80 backdrop-blur-md border-border"
     >
       <button
-        class="w-8 h-8 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary transition-colors"
+        class="w-8 h-8 flex items-center justify-center rounded-full glass-panel card-shadow text-muted-foreground hover:text-primary transition-all"
         @click="router.push('/')"
       >
         <ArrowLeft class="w-4 h-4" />
       </button>
-      <h1 class="text-base font-semibold text-foreground">{{ t('scenes.title') || '场景管理' }}</h1>
+
+      <div
+        class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-base font-bold text-foreground"
+      >
+        {{ t('scenes.title') || '场景管理' }}
+      </div>
+
+      <div class="w-8"></div>
     </header>
 
     <!-- Scrollable Content -->
-    <div class="h-full w-full overflow-y-auto px-4 pb-20 pt-14">
+    <div class="h-full w-full overflow-y-auto px-4 pb-20 pt-16">
       <!-- Loading -->
       <div v-if="isLoading" class="py-12 text-center text-muted-foreground">Loading...</div>
 

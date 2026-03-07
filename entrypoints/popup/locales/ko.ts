@@ -19,9 +19,19 @@ export default {
     deployError: '배포 중 오류 발생',
     dragToSelect: '드래그하여 스트림 영역 선택',
     regionSelectedSuccess: '영역이 선택되었습니다. 배포하려면 대상 페이지로 전환하세요',
+    pendingAddedSuccess: '대기 목록에 추가되었습니다. 배포하려면 대상 페이지로 전환하세요',
+    nativePipUnsupported: '이 브라우저는 기본 PIP를 지원하지 않습니다',
+    nativePipDisabled: '이 비디오는 기본 PIP를 허용하지 않습니다',
+    nativePipVideoUnavailable: '이 비디오는 더 이상 사용할 수 없습니다. 다시 시도하세요',
+    nativePipFailed: '기본 PIP 시작에 실패했습니다',
   },
   actions: {
     deploy: '배포',
+    nativePip: '기본 PIP',
+    float: '대기에 추가',
+    selectRegion: '영역을 대기에 추가',
+    deployHere: '이 페이지에 배포',
+    hideForPage: '이 페이지에서 숨기기',
     remove: '제거',
     mute: '음소거',
     unmute: '음소거 해제',
@@ -54,6 +64,8 @@ export default {
   },
   settings: {
     title: '설정',
+    quickActions: '페이지 내 빠른 동작',
+    quickActionsDesc: '유효한 비디오에 마우스를 올리면 Party Stream 바로가기를 표시합니다',
     theme: '테마',
     language: '언어',
     themes: {
