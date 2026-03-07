@@ -36,6 +36,17 @@ function createSceneApplyTransaction(): SceneApplyTransaction {
   };
 }
 
+function isSameCaptureSource(
+  sourceTabId: number,
+  sourceElementId: string | undefined,
+  candidate: { sourceTabId: number; sourceElementId?: string }
+) {
+  return (
+    candidate.sourceTabId === sourceTabId &&
+    (candidate.sourceElementId ?? null) === (sourceElementId ?? null)
+  );
+}
+
 function scheduleRuntimeStatePersist() {
   if (hydratingRuntimeState) return;
   if (persistTimer) clearTimeout(persistTimer);
@@ -710,14 +721,14 @@ export default defineBackground(() => {
     }
 
     for (const [existingId, existingCapture] of pendingCaptures) {
-      if (existingCapture.sourceTabId === sourceTabId) {
+      if (isSameCaptureSource(sourceTabId, payload.sourceElementId, existingCapture)) {
         pendingCaptures.delete(existingId);
       }
     }
 
     const existingWindows = windowManager
       .getWindows()
-      .filter((w: PipWindow) => w.sourceTabId === sourceTabId);
+      .filter((w: PipWindow) => isSameCaptureSource(sourceTabId, payload.sourceElementId, w));
     for (const existingWindow of existingWindows) {
       await handleClosePip(existingWindow.id);
     }
@@ -997,6 +1008,14 @@ export default defineBackground(() => {
     const pipWindow = windows.find((w: PipWindow) => w.id === pipId);
 
     if (pipWindow) {
+      for (const [existingId, existingCapture] of pendingCaptures) {
+        if (
+          isSameCaptureSource(pipWindow.sourceTabId, pipWindow.sourceElementId, existingCapture)
+        ) {
+          pendingCaptures.delete(existingId);
+        }
+      }
+
       const captureId = `capture-restored-${Date.now()}`;
       const pendingCapture: PendingCapture = {
         id: captureId,

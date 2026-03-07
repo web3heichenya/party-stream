@@ -1,12 +1,28 @@
+function normalizeComparableUrl(rawUrl: string): string {
+  const url = new URL(rawUrl);
+  url.hash = '';
+
+  const params = Array.from(url.searchParams.entries()).sort(([keyA, valueA], [keyB, valueB]) => {
+    if (keyA === keyB) return valueA.localeCompare(valueB);
+    return keyA.localeCompare(keyB);
+  });
+  url.search = '';
+  for (const [key, value] of params) {
+    url.searchParams.append(key, value);
+  }
+
+  return `${url.origin}${url.pathname}${url.search}`;
+}
+
 export async function findTabByUrl(url: string): Promise<number | null> {
   const tabs = await browser.tabs.query({});
-  const target = new URL(url);
+  const target = normalizeComparableUrl(url);
 
   for (const tab of tabs) {
     if (!tab.url || !tab.id) continue;
     try {
-      const current = new URL(tab.url);
-      if (current.hostname === target.hostname && current.pathname === target.pathname) {
+      const current = normalizeComparableUrl(tab.url);
+      if (current === target) {
         return tab.id;
       }
     } catch {
